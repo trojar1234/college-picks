@@ -701,6 +701,21 @@
    "home_off": -0.04539592273534354,
    "home_pace": 62.81655907415494
   },
+  "result": {
+   "ats_all": "win",
+   "away_pts": 38.0,
+   "close_spread": -4.5,
+   "close_total": 58.0,
+   "close_ts": "2026-12-05T22:41:49.400443+00:00",
+   "err_away": -6.600000000000001,
+   "err_home": -6.600000000000001,
+   "err_margin": 0.0,
+   "err_total": -13.200000000000003,
+   "home_pts": 39.0,
+   "mkt_err_margin": 3.5,
+   "mkt_err_total": -19.0,
+   "ou_all": "win"
+  },
   "soft_notes": {},
   "spread_caution": [],
   "spread_edge": 3.5,
@@ -1330,6 +1345,22 @@
    "home_def": -0.12297299487556054,
    "home_off": 0.13630620707792243,
    "home_pace": 56.413120549546676
+  },
+  "result": {
+   "ats_all": "win",
+   "ats_flagonly": "win",
+   "away_pts": 21.0,
+   "close_spread": -14.0,
+   "close_total": 41.0,
+   "close_ts": "2026-12-05T22:41:49.400443+00:00",
+   "err_away": -1.6499999999999986,
+   "err_home": -6.25,
+   "err_margin": -4.6,
+   "err_total": -7.899999999999999,
+   "home_pts": 31.0,
+   "mkt_err_margin": 4.0,
+   "mkt_err_total": -11.0,
+   "ou_all": "win"
   },
   "soft_notes": {
    "spread": "8+ pts apart: worth a quick injury/QB news check"
@@ -2676,6 +2707,21 @@
    "home_def": -0.16987578517000027,
    "home_off": 0.2553808612293194,
    "home_pace": 52.65418064942938
+  },
+  "result": {
+   "ats_all": "loss",
+   "away_pts": 17.0,
+   "close_spread": -8.0,
+   "close_total": 43.5,
+   "close_ts": "2026-12-05T07:34:43.206778+00:00",
+   "err_away": 3.549999999999997,
+   "err_home": -7.25,
+   "err_margin": -10.8,
+   "err_total": -3.700000000000003,
+   "home_pts": 34.0,
+   "mkt_err_margin": -9.0,
+   "mkt_err_total": -7.5,
+   "ou_all": "win"
   },
   "soft_notes": {},
   "spread_caution": [],
