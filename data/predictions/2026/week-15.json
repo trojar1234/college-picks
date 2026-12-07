@@ -4,7 +4,7 @@
    "Service-academy correction: total -0.3"
   ],
   "away": "Navy",
-  "away_mean": 27.730602875406724,
+  "away_mean": 27.730602875406728,
   "away_med": 27,
   "away_tier": "G5",
   "best_spread": {
@@ -30,7 +30,7 @@
    "total": 56.7,
    "ts": "2026-12-06T07:22:46.932095+00:00"
   },
-  "fit_id": "9361a24a46",
+  "fit_id": "1b89ada5c0",
   "game_id": 401862844,
   "hist": [
    12,
@@ -65,7 +65,7 @@
    32
   ],
   "home": "Army",
-  "home_mean": 28.99630966033982,
+  "home_mean": 28.996309660339815,
   "home_med": 29,
   "home_tier": "G5",
   "likely": [
@@ -96,7 +96,7 @@
    ]
   ],
   "low_conf": [],
-  "margin": 1.2657067849330943,
+  "margin": 1.2657067849330872,
   "market": {
    "books": [
     {
@@ -271,29 +271,34 @@
      "spread": -1.0,
      "total": 38.0,
      "ts": "2026-12-06T21:49:03.018435+00:00"
+    },
+    {
+     "spread": -1.0,
+     "total": 38.0,
+     "ts": "2026-12-07T00:03:01.340598+00:00"
     }
    ],
-   "last_ts": "2026-12-06T21:49:03.018435+00:00",
+   "last_ts": "2026-12-07T00:03:01.340598+00:00",
    "open_spread": -1.5,
    "open_total": 42.5,
    "spread": -1.0,
    "spread_books": 9,
    "spread_src": "odds",
-   "spread_ts": "2026-12-06T21:49:03.018435+00:00",
+   "spread_ts": "2026-12-07T00:03:01.340598+00:00",
    "total": 38.0,
    "total_books": 9,
    "total_src": "odds",
-   "total_ts": "2026-12-06T21:49:03.018435+00:00"
+   "total_ts": "2026-12-07T00:03:01.340598+00:00"
   },
   "model_spread": -1.3,
   "model_total": 56.7,
   "neutral": true,
   "notes": [],
   "p_home_cover": 0.49560017592413963,
-  "p_home_win": 0.5319962271982642,
-  "p_over": 0.8744293517577266,
+  "p_home_win": 0.531996227198264,
+  "p_over": 0.8744293517577268,
   "p_push_spread": 0.023982630935187352,
-  "p_push_total": 0.012557446605689476,
+  "p_push_total": 0.012557446605689365,
   "p_side_cover": 0.489,
   "p_side_cover_raw": 0.496,
   "p_side_total": 0.625,
@@ -303,12 +308,12 @@
    21.5
   ],
   "ratings": {
-   "away_def": 0.20551915288535919,
-   "away_off": -0.07347007243879136,
-   "away_pace": 60.416285394744264,
-   "home_def": 0.21530841982502197,
-   "home_off": -0.03211083984889634,
-   "home_pace": 59.05254842548267
+   "away_def": 0.2055191528853594,
+   "away_off": -0.07347007243879167,
+   "away_pace": 60.41628539474424,
+   "home_def": 0.21530841982502238,
+   "home_off": -0.03211083984889661,
+   "home_pace": 59.05254842548262
   },
   "soft_notes": {},
   "spread_caution": [],
@@ -323,12 +328,12 @@
   "total_flag": true,
   "total_mean": 56.72691253574654,
   "total_side": "over",
-  "updated": "2026-12-06T21:49:03.018435+00:00",
+  "updated": "2026-12-07T00:03:01.340598+00:00",
   "version": "6|spread 7.0|total 7.0|window 30|ev 0.02",
   "weather": {
    "precip": 0.0,
-   "temp": 48.0,
-   "wind": 6.5
+   "temp": 48.4,
+   "wind": 7.2
   },
   "wk": 15
  }
