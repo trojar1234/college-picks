@@ -417,7 +417,7 @@ def test_published():
     if not node:
         print("skip  JavaScript checks (node not installed)")
         return
-    for page in ("index", "matchup", "ratings", "report", "method", "v2"):
+    for page in ("index", "lines", "team", "matchup", "playoff", "ratings", "report", "method", "v2"):
         p = site / f"{page}.html"
         if page == "v2" and not p.exists():
             continue  # Model 2.0 is research-only; its absence never blocks publishing
@@ -430,6 +430,12 @@ def test_published():
                 f.write(js)
             r = subprocess.run([node, "--check", f.name], capture_output=True, text=True)
             check(r.returncode == 0, f"{page}.html script {i + 1} has valid JavaScript" + ("" if r.returncode == 0 else f": {r.stderr.strip()[:200]}"))
+        # A page's scripts share one global scope: a name declared twice (one in the shared frame, one in the page)
+        # stops the page cold in the browser even though each script is valid on its own.
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+            f.write("\n;\n".join(scripts))
+        r = subprocess.run([node, "--check", f.name], capture_output=True, text=True)
+        check(r.returncode == 0, f"{page}.html scripts declare no name twice" + ("" if r.returncode == 0 else f": {r.stderr.strip()[:200]}"))
     # The Matchup page's formula (run in node) must reproduce the weekly projections it shares ratings with.
     if M and M.get("conv"):
         js = re.findall(r"<script>(.*?)</script>", (site / "matchup.html").read_text(), re.S)[-1]
@@ -451,6 +457,37 @@ def test_published():
             # Weekly projections can add manual adjustments, so allow a small average gap.
             check(out["dm"] < 1.0 and out["dt"] < 1.5,
                   f"matchup formula matches weekly projections (avg gap {out['dm']:.2f} pts margin, {out['dt']:.2f} total, {out['n']} games)")
+
+
+def test_bracket():
+    """Playoff odds (Games and Playoff pages): every round's chances add up, and finished games are certain."""
+    import cfb_ui as ui
+    node = shutil.which("node")
+    site = C.SITE
+    if not node or not (site / "data.js").exists() or not (site / "model.js").exists():
+        print("skip  playoff odds (no node or no site data)")
+        return
+    prog = ("global.window={};" + (site / "data.js").read_text() + (site / "model.js").read_text() +
+            "const D=window.DATA,MODEL=window.MODEL;" + ui.MODEL_FN + ui.BRACKET_FN +
+            ";const B=window.BRACKET;console.log(JSON.stringify(B?{rows:B.rows,played:B.played,n:(D.playoff||[]).length}:null));")
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+        f.write(prog)
+    r = subprocess.run([node, f.name], capture_output=True, text=True)
+    if r.returncode:
+        check(False, f"playoff odds run ({r.stderr.strip()[:200]})")
+        return
+    out = json.loads(r.stdout)
+    if not out:
+        print("skip  playoff odds (no bracket this season yet)")
+        return
+    rows = out["rows"]
+    t, s, q = (sum(x[k] for x in rows) for k in ("title", "semi", "qf"))
+    check(abs(t - 1) < 1e-6 and abs(s - 2) < 1e-6 and abs(q - 4) < 1e-6,
+          f"playoff odds add up (title {t:.3f}, final {s:.3f} of 2, semis {q:.3f} of 4)")
+    lost = set()
+    for k, w in out["played"].items():
+        lost |= set(k.split("|")) - {w}
+    check(all(x["title"] == 0 for x in rows if x["team"] in lost), "teams already eliminated have no playoff chances")
 
 
 def test_model2():
@@ -525,6 +562,7 @@ if __name__ == "__main__":
     test_entry_rules()
     test_storage()
     test_published()
+    test_bracket()
     if FAIL:
         print(f"\n{len(FAIL)} check(s) failed. Nothing should be published until they pass.")
         sys.exit(1)

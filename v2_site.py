@@ -138,8 +138,16 @@ def _clean(o):
     return site._clean(o)
 
 
+V2_STYLE = ('<style>.det td{background:var(--soft)}.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px}'
+            '@media(max-width:700px){.dgrid{grid-template-columns:1fr}}</style>')
+
+
 def build(data):
+    import cfb_ui as ui
     ver = str(abs(hash(data.get("generated", ""))) % 10 ** 8)
     (C.SITE / "v2data.js").write_text("window.V2 = " + json.dumps(_clean(data), separators=(",", ":"), default=str) + ";\n")
-    html = PAGE.replace("__CSS__", site.CSS).replace("__BODY__", BODY).replace("__SCRIPT__", JS).replace("__VER__", ver)
-    (C.SITE / "v2.html").write_text(html)
+    # Same frame as every other page (top bar, search, watchlist); the page script runs in its own block
+    js = ("if(!window.V2){document.getElementById('intro').innerHTML='<b>Data unavailable.</b> Model 2.0 has not published yet.';}else{\n"
+          + JS + "\n}")
+    body = BODY + '<p class="when" style="margin-top:28px">Model 2.0 is a separate research model. Sportsbook lines are never inputs. Nothing here is betting advice.</p>'
+    (C.SITE / "v2.html").write_text(ui.page(body, js, "Model 2.0", ver, ui.V2_JS + V2_STYLE))

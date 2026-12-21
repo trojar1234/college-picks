@@ -7,15 +7,27 @@ its own through GitHub Actions and GitHub Pages.
 Sportsbook lines are never model inputs. They're only used to find disagreements, grade results
 and display prices.
 
-## The website (five pages)
+## The website
+
+Navy, white and burnt orange, light or dark (follows the device, or pick one). Every page has search (press `/`),
+a status strip (bets suspended or not, and when the model and lines last updated) and, on phones, a bottom tab bar.
 
 | Page | What it answers |
 |---|---|
-| **Projections** | This week's games: projected score, win chance, the line vs the model, the model's lean in every game (a lean is not a bet), and the week's **bets** and **flags**. Tap a game for probabilities (calibrated and the model's raw chance), the worst price a bet still breaks even at, the score distribution, every book's line and price (best first), line history, and when a bet was flagged. |
-| **Matchup** | Any two teams at any venue (home, away, neutral), with spread, total, win chance, fair odds, an 80% range, the chance to cover at nearby lines (with pushes on 3, 7, 10...), a what-if slider and a breakdown of why. |
-| **Team ratings** | Every FBS team's power rating (points better than an average FBS team on a neutral field), movement, expected wins, offense/defense, rating history, how much of the rating is still the preseason prior, remaining schedule strength, and a conference comparison. |
-| **How it works** | The method in plain language: ratings, priors, projections, probabilities, bet rules, testing, limits, and a glossary. |
-| **Performance** | Live results this season (spread and total scorecards: record, units, ROI, drawdown, closing-line value), model vs market on the same games broken down by kind of game, a shadow totals challenger, the historical backtest (research, not a betting record), results by edge size, how the cautions perform, an out-of-sample test of the 7-point rule, probability calibration, model tests, every graded game (with CSV download) and data health. |
+| **Games** (`index.html`) | The board: every game by day with team-color badges, projected score, win chances and the model's spread. Simple / Advanced (80% range, Model 2.0, weather) / Market (line, gap to model, movement) views. Filters: watchlist, toss-ups, review flags, conference, day. Insight cards: title odds, closest games, where the two models disagree, where the model picks the market underdog. Select a game for **Who moved?**: model and market, first reading vs latest, a step chart of both, the current gap, the two models side by side, and the frozen forecasts. |
+| **Lines & flags** (`lines.html`) | The previous projections page: the week's bets and flags (paper only while suspended), the line vs the model, every book's line and price, line history and the full detail for each game. |
+| **Playoff** (`playoff.html`) | The 12-team bracket with results so far and each team's chance to reach the semifinals, the final and win the title, worked out exactly (no simulation) from this week's win chances. |
+| **Matchup** | Any two teams at any venue: projected score, win chance, where each team stands out, team strength, head-to-head ranks, the same game at all three venues, 80% range and fair moneyline. Swap, a what-if slider (backup QB, key starter out) and a shareable link. |
+| **Teams** (`ratings.html`, `team.html#Team`) | Every FBS team's power rating, movement, expected wins and offense/defense; each team links to its own page: rank and ratings, rating through the season, schedule and results with win chances and projected record, next game (current model and Model 2.0), playoff chances, strengths, and its conference. Follow a team to add its games to your watchlist. |
+| **Results** (`report.html`) | Live results this season (spread and total scorecards: record, units, ROI, drawdown, closing-line value), model vs market on the same games, the backtest (research, not a betting record), results by edge size, cautions, calibration, model tests, every graded game (CSV) and data health. |
+| **How it works** (`method.html`) and **Model 2.0** (`v2.html`) | The method in plain language, why bets are suspended, the changelog; Model 2.0's research projections, live scorecard and backtest. |
+
+The watchlist (starred games and followed teams) is stored in the browser on your device only; nothing is sent anywhere.
+
+**Forecast freezes and movement.** Each update keeps, for every game, the projection and line whenever either changes
+(`track`, last 80 changes) and a snapshot the first time the game is inside 72, 24 and 6 hours and the last hour before kickoff
+(`freeze`, with the model version and fit). Model 2.0 keeps its first forecast and the same freezes. The **Who moved?**
+panel uses these, so a move by the model and a move by the market are never confused.
 
 ## Bet rules
 
@@ -127,6 +139,9 @@ repository doesn't balloon. `data/predictions.json` and `data/line_history.csv` 
 recorded before October 27, 2026; they're still read, never written. Downloads retry automatically
 when a data provider has a brief outage.
 
+The website is built by `cfb_site.py` (the data files and the Lines, Results, Teams list and How-it-works pages)
+and `cfb_ui.py` (the shared frame and styles, and the Games, team, Matchup and Playoff pages); `v2_site.py` builds Model 2.0's page.
+
 ## Manual adjustments
 
 If a starting QB is ruled out and you want the model to know, edit `overrides.csv` and add a line like:
@@ -158,6 +173,13 @@ are an expired or mistyped API key, or a change at one of the data providers. Th
 
 ## Changelog
 
+- **Dec 21, 2026** (new site): Games board, team pages, playoff odds, redesigned Matchup, search, watchlist and "Who moved?"
+  (see "The website"); forecasts frozen at 72/24/6/1 hours before kickoff and every projection or line change kept
+  (`cfb_predict._track`, `v2_live`); the page frame, styles and the new pages live in `cfb_ui.py`; the old projections page is
+  `lines.html`. Self-test now checks every page's scripts together (a name declared twice would stop a page) and that the
+  playoff odds add up. Same day, from an outside audit: `cfb_lines.best_line` no longer overwrites the key-number weights with
+  its ranking variable (13 expected values changed, 5 different books; no bet affected), and `cfb_model.walk_forward` refits
+  the weekly conversion by kickoff date instead of week label (two misdated 2021 games had leaked in; about 0.01 points).
 - **Nov 16, 2026** (from an audit of the code and data; every number below is from the walk-forward):
   - `cfb_data.lines_table` now reads the opening line from any book when the consensus row has none.
     2021 and 2022 (about 1,700 games of Bovada openers) were being skipped. With them, every 7+ gap

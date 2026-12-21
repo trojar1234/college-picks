@@ -357,6 +357,7 @@ def update_store(store, preds, now, version):
         # The first projection made for this game (by this model version), to show how much it has moved
         fm = old.get("first_model") if old.get("version") == version else None
         new["first_model"] = fm or dict(ts=now.isoformat(), spread=p["model_spread"], total=p["model_total"])
+        new["track"], new["freeze"] = _track(old, p, now, version)
         for kind, line_key in (("spread", "spread"), ("total", "total")):
             fk = f"first_{kind}_flag"
             if old.get(fk) and old[fk].get("version") == version:
@@ -373,6 +374,29 @@ def update_store(store, preds, now, version):
                                ev=p.get(f"ev_{kind}"), fit=p.get("fit_id"))
         store[key] = new
     return store
+
+
+# Frozen forecasts: the first forecast made inside each window before kickoff, kept forever. Comparing them
+# shows how much each later piece of information (lines settling, injuries, weather) changed the forecast.
+FREEZE_WINDOWS = ((72, 24), (24, 6), (6, 1), (1, 0))  # (hours before kickoff: from, to)
+
+
+def _track(old, p, now, version):
+    """The model's number and the market's middle line at every run where either changed (the "who moved"
+    chart), and the frozen forecasts by window. Both only ever grow until kickoff."""
+    m = p.get("market") or {}
+    tr = list(old.get("track") or [])
+    pt = dict(ts=now.isoformat(), ms=p.get("model_spread"), mt=p.get("model_total"), ls=m.get("spread"), lt=m.get("total"))
+    if not tr or any(tr[-1].get(k) != pt[k] for k in ("ms", "mt", "ls", "lt")):
+        tr.append(pt)
+    fz = dict(old.get("freeze") or {})
+    lead = (pd.Timestamp(p["start"]) - now).total_seconds() / 3600
+    for hi, lo in FREEZE_WINDOWS:
+        if lo < lead <= hi and str(hi) not in fz:
+            fz[str(hi)] = dict(ts=now.isoformat(), lead_h=round(lead, 1), model_spread=p.get("model_spread"),
+                               model_total=p.get("model_total"), p_home_win=p.get("p_home_win"),
+                               spread=m.get("spread"), total=m.get("total"), version=version, fit=p.get("fit_id"))
+    return tr[-80:], fz
 
 
 def _ats(margin, side, line):

@@ -213,8 +213,19 @@ def run(mode, SEASONS, pfeat, passing, v1_wf, preds, store, season, wk, now, mvi
         if pd.Timestamp(p["start"]) <= now + pd.Timedelta(minutes=5):
             continue
         k = str(p["game_id"])
-        first = (rec.get(k) or {}).get("first_ts") or now.isoformat()
-        rec[k] = dict(p, first_ts=first, ts=now.isoformat(), v1=list(v1_live.get(p["game_id"], [])) or None)
+        old = rec.get(k) or {}
+        first = old.get("first_ts") or now.isoformat()
+        # The first forecast's own numbers and line, and frozen forecasts by window before kickoff, so the
+        # record can be graded against the line that existed when each forecast was made.
+        snap = dict(ts=now.isoformat(), spread=p.get("spread"), total=p.get("total"), p_home=p.get("p_home"),
+                    line=(p.get("market") or {}).get("spread"), line_total=(p.get("market") or {}).get("total"))
+        fz = dict(old.get("freeze") or {})
+        lead = (pd.Timestamp(p["start"]) - now).total_seconds() / 3600
+        for hi, lo in ((72, 24), (24, 6), (6, 1), (1, 0)):
+            if lo < lead <= hi and str(hi) not in fz:
+                fz[str(hi)] = dict(snap, lead_h=round(lead, 1))
+        rec[k] = dict(p, first_ts=first, ts=now.isoformat(), v1=list(v1_live.get(p["game_id"], [])) or None,
+                      first=old.get("first") or snap, freeze=fz)
         if rec[k].get("result"):
             rec[k].pop("result")
     if G is None:
