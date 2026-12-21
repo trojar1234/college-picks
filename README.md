@@ -180,6 +180,11 @@ are an expired or mistyped API key, or a change at one of the data providers. Th
   playoff odds add up. Same day, from an outside audit: `cfb_lines.best_line` no longer overwrites the key-number weights with
   its ranking variable (13 expected values changed, 5 different books; no bet affected), and `cfb_model.walk_forward` refits
   the weekly conversion by kickoff date instead of week label (two misdated 2021 games had leaked in; about 0.01 points).
+  Later that day CollegeFootballData's schedule dropped the bracket details from the quarterfinals, which left the
+  playoff odds at zero and stopped the update at the self-test. Playoff games are now also recognized by their notes,
+  missing seeds are filled from the bracket (a quarterfinal's other team is the top seed facing that first-round winner)
+  and saved to `data/playoff_seeds_<season>.json`, and the odds are only shown when all 12 seeds are known; an incomplete
+  bracket is a warning, never a reason to hold back the model's update.
 - **Nov 16, 2026** (from an audit of the code and data; every number below is from the walk-forward):
   - `cfb_data.lines_table` now reads the opening line from any book when the consensus row has none.
     2021 and 2022 (about 1,700 games of Bovada openers) were being skipped. With them, every 7+ gap

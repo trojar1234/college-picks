@@ -117,27 +117,67 @@ def conf_map(games):
     return out
 
 
+CFP_ROUNDS = (("first round", "first_round"), ("quarterfinal", "quarterfinal"), ("semifinal", "semifinal"),
+              ("championship", "national_championship"))
+# A quarterfinal pairs a top-4 seed with a first-round winner: 1 v 8/9, 4 v 5/12, 3 v 6/11, 2 v 7/10.
+CFP_QF_TOP = {8: 1, 9: 1, 5: 4, 12: 4, 6: 3, 11: 3, 7: 2, 10: 2}
+
+
+def cfp_games(raw, known_seeds=None):
+    """This season's College Football Playoff games from CollegeFootballData's schedule, with every seed filled in.
+    The feed doesn't always carry the bracket details (on Dec 21, 2026 the quarterfinals lost them), so a game
+    counts if its notes say College Football Playoff, and seeds come from (1) the games that have them, (2) seeds
+    saved by earlier runs (`known_seeds`, team -> seed; they never change within a season), and (3) the bracket
+    itself: a quarterfinal's other team is the top seed that faces that first-round winner.
+    Returns (games, seeds)."""
+    out, seed = [], {t: int(s) for t, s in (known_seeds or {}).items() if s}
+    for g in raw if isinstance(raw, list) else []:
+        po = g.get("playoff") if isinstance(g.get("playoff"), dict) else {}
+        notes = str(g.get("notes") or "")
+        if po.get("competition") != "cfp" and not notes.lower().startswith("college football playoff"):
+            continue
+        hp, ap = g.get("homePoints", g.get("home_points")), g.get("awayPoints", g.get("away_points"))
+        rnd = po.get("round") or next((v for k, v in CFP_ROUNDS if k in notes.lower()), None)
+        o = dict(game_id=g.get("id"), start=g.get("startDate", g.get("start_date")), round=rnd, slot=po.get("bracketSlot"),
+                 home=g.get("homeTeam", g.get("home_team")), away=g.get("awayTeam", g.get("away_team")),
+                 neutral=bool(g.get("neutralSite", g.get("neutral_site"))), bowl=po.get("bowlName") or notes or None,
+                 completed=bool(g.get("completed")) and hp is not None and ap is not None, hp=hp, ap=ap)
+        o["hs"], o["as"] = po.get("homeSeed"), po.get("awaySeed")
+        for t, k in ((o["home"], "hs"), (o["away"], "as")):
+            if t and o[k]:
+                seed[t] = int(o[k])
+        out.append(o)
+    for o in out:
+        if o["round"] == "quarterfinal":
+            for x, y in ((o["home"], o["away"]), (o["away"], o["home"])):
+                top = CFP_QF_TOP.get(seed.get(y))
+                if x and x not in seed and top and top not in seed.values():
+                    seed[x] = top
+    for o in out:
+        o["hs"] = o["hs"] or seed.get(o["home"])
+        o["as"] = o["as"] or seed.get(o["away"])
+    return out, seed
+
+
 def playoff_export(season):
-    """This season's College Football Playoff games with seeds and slots (from CollegeFootballData's schedule),
-    for the bracket odds. Empty until the field is set."""
+    """The playoff games for the bracket odds (empty until the field is set). A complete set of 12 seeds is saved
+    to data/ so a later schedule pull that drops them can't break the bracket."""
     try:
         raw = json.loads((C.DATA / "raw" / f"games_{season}.json").read_text())
     except Exception:
         return []
-    out = []
-    for g in raw if isinstance(raw, list) else []:
-        po = g.get("playoff") if isinstance(g.get("playoff"), dict) else None
-        if not po or po.get("competition") != "cfp":
-            continue
-        hp, ap = g.get("homePoints", g.get("home_points")), g.get("awayPoints", g.get("away_points"))
-        out.append(dict(game_id=g.get("id"), start=g.get("startDate", g.get("start_date")), round=po.get("round"),
-                        slot=po.get("bracketSlot"), hs=po.get("homeSeed"), as_=po.get("awaySeed"),
-                        home=g.get("homeTeam", g.get("home_team")), away=g.get("awayTeam", g.get("away_team")),
-                        neutral=bool(g.get("neutralSite", g.get("neutral_site"))), bowl=po.get("bowlName") or g.get("notes"),
-                        completed=bool(g.get("completed")) and hp is not None and ap is not None, hp=hp, ap=ap))
-    for o in out:  # "as" is a Python keyword; the page reads it as "as"
-        o["as"] = o.pop("as_")
-    return out
+    path = C.DATA / f"playoff_seeds_{season}.json"
+    try:
+        known = json.loads(path.read_text())
+    except Exception:
+        known = {}
+    games, seeds = cfp_games(raw, known)
+    if sorted(seeds.values()) == list(range(1, 13)) and seeds != known:
+        try:
+            path.write_text(json.dumps(seeds, indent=1, sort_keys=True))
+        except Exception:
+            pass
+    return games
 
 
 def _with_movement(now_rows, prev_rows):

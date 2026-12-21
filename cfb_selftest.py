@@ -478,7 +478,10 @@ def test_bracket():
         return
     out = json.loads(r.stdout)
     if not out:
-        print("skip  playoff odds (no bracket this season yet)")
+        n = len(json.loads((site / "data.js").read_text().split("=", 1)[1].rstrip().rstrip(";")).get("playoff") or [])
+        # Display only: an incomplete bracket hides the playoff odds but must not hold up the model's update.
+        print(f"warn  playoff odds not shown ({n} playoff games found, but not all 12 seeds)" if n else
+              "skip  playoff odds (no bracket this season yet)")
         return
     rows = out["rows"]
     t, s, q = (sum(x[k] for x in rows) for k in ("title", "semi", "qf"))
@@ -488,6 +491,30 @@ def test_bracket():
     for k, w in out["played"].items():
         lost |= set(k.split("|")) - {w}
     check(all(x["title"] == 0 for x in rows if x["team"] in lost), "teams already eliminated have no playoff chances")
+
+
+def test_cfp_seeds():
+    """The playoff bracket survives a schedule pull that drops the bracket details (as on Dec 21, 2026)."""
+    import cfb_site as site
+    fr = [(8, "BYU", 9, "Indiana", 31, 21), (6, "Tennessee", 11, "Iowa", 24, 25), (5, "Texas", 12, "Boise State", 44, 18),
+          (7, "Miami", 10, "Texas Tech", 35, 33)]
+    raw = [dict(id=i, homeTeam=h, awayTeam=a, homePoints=hp, awayPoints=ap, completed=True,
+                notes="College Football Playoff First Round Game",
+                playoff=dict(competition="cfp", round="first_round", homeSeed=hs, awaySeed=as_))
+           for i, (hs, h, as_, a, hp, ap) in enumerate(fr)]
+    qf = [("Georgia", "BYU", "Chick-fil-A Peach Bowl"), ("Utah", "Miami", "Vrbo Fiesta Bowl"),
+          ("Notre Dame", "Iowa", "Goodyear Cotton Bowl Classic"), ("Wake Forest", "Texas", "Rose Bowl")]
+    raw += [dict(id=10 + i, homeTeam=h, awayTeam=a, completed=False, notes=f"College Football Playoff Quarterfinal at the {b}")
+            for i, (h, a, b) in enumerate(qf)]
+    raw.append(dict(id=99, homeTeam="Montana State", awayTeam="Mercer", notes="FCS Championship - Quarterfinals"))
+    games, seeds = site.cfp_games(raw)
+    want = {"Georgia": 1, "Utah": 2, "Notre Dame": 3, "Wake Forest": 4, "Texas": 5, "Tennessee": 6, "Miami": 7,
+            "BYU": 8, "Indiana": 9, "Texas Tech": 10, "Iowa": 11, "Boise State": 12}
+    check(seeds == want and len(games) == 8, "playoff seeds are recovered when the quarterfinals lose their bracket details")
+    check(all(g["hs"] and g["as"] for g in games) and {g["round"] for g in games} == {"first_round", "quarterfinal"},
+          "every playoff game keeps its round and both seeds")
+    games2, seeds2 = site.cfp_games([r for r in raw if r["id"] >= 10], known_seeds=want)
+    check(seeds2 == want and all(g["hs"] and g["as"] for g in games2), "saved seeds fill in when the feed drops them all")
 
 
 def test_model2():
@@ -563,6 +590,7 @@ if __name__ == "__main__":
     test_storage()
     test_published()
     test_bracket()
+    test_cfp_seeds()
     if FAIL:
         print(f"\n{len(FAIL)} check(s) failed. Nothing should be published until they pass.")
         sys.exit(1)

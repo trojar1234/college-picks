@@ -781,7 +781,7 @@ BRACKET_FN = r"""
 function bracketOdds(){
  const P=D.playoff||[];if(P.length<4||!window.MODEL||!MODEL.conv)return null;
  const seed={};for(const g of P){if(g.home&&g.hs)seed[g.hs]=g.home;if(g.away&&g.as)seed[g.as]=g.away;}
- if(Object.keys(seed).length<8)return null;
+ for(let s=1;s<=12;s++)if(!seed[s])return null; // the whole field must be known, or the odds would be wrong
  const played={};for(const g of P){if(g.completed&&g.hp!=null&&g.ap!=null){played[[g.home,g.away].sort().join('|')]=g.hp>g.ap?g.home:g.away;}}
  const wp=(a,b)=>{const k=[a,b].sort().join('|');if(k in played)return played[k]===a?1:0;
   const g=(D.games||[]).find(x=>!x.completed&&x.p_home_win!=null&&((x.home===a&&x.away===b)||(x.home===b&&x.away===a)));
