@@ -534,6 +534,35 @@ tr.day td{font:700 12px var(--ui);letter-spacing:.08em;text-transform:uppercase;
 .sitem{grid-template-columns:auto minmax(0,1fr);align-items:start}
 .sitem .r{grid-column:2;text-align:left}
 .sitem .pill{margin-top:2px}
+/* interactive bracket */
+.pbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 14px;font-size:14px;color:var(--muted)}
+.pbar span{margin-right:auto}
+.bm button.bt{width:100%;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bm button.bt:first-of-type{border-top:0}
+.bm button.bt:hover{background:var(--soft)}
+.bm button.bt:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.bm .bt.mine{background:var(--accbg);box-shadow:inset 3px 0 0 var(--acc)}
+.bm .bt.mine .nm{font-weight:700}
+.champ{display:flex;align-items:center;gap:16px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c,var(--acc));border-radius:12px;padding:14px 18px;margin:0 0 16px;box-shadow:var(--shadow)}
+.champ .cn{font:600 26px/1.1 var(--serif);margin:2px 0 4px}
+.finals{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.finals .fg{padding:13px 15px}
+.finals .tm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600}
+.finals .fp{margin:8px 0 4px;font-size:15px}
+.finals .fp b{font:700 20px var(--disp)}
+.mh .when{font:500 13px var(--ui);letter-spacing:0}
+.odds .dl{font:600 12px var(--ui);margin-left:6px}
+/* weekly report card */
+.cardl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.ci2{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
+.ci2 .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.ci2 .mi{margin-left:auto;font-size:13.5px;color:var(--muted)}
+.ci2 ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;color:var(--muted)}
+.ci2 li{margin:2px 0}
+.wc{margin:8px 0 0;font-size:14px;padding-top:8px;border-top:1px solid var(--line)}
+.wc .when{display:block;margin-top:3px}
+.insd{margin-top:6px}.insd summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--acc)}
+.insd[open] summary{margin-bottom:4px}
 </style></head><body>
 <a class="skip" href="#content">Skip to content</a><header class="top"><div class="in"><a class="brand" href="index.html" aria-label="CFB Model home"><svg class="mk" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#AE490D"/><path d="M6.2 19.8c-.9-5.6 2.6-11.6 8.9-13.3 1.8-.5 3.6-.5 4.9-.3.9 5.6-2.6 11.6-8.9 13.3-1.8.5-3.6.5-4.9.3z" fill="#fff"/><path d="M9.6 16.4l6.8-6.8M11.3 12.4l1.3 1.3M12.9 10.8l1.3 1.3M14.5 9.2l1.3 1.3" stroke="#AE490D" stroke-width="1.3" stroke-linecap="round"/></svg>CFB Model</a><nav aria-label="Sections"><a href="index.html">Games</a><a href="matchup.html">Matchup</a><a href="ratings.html">Teams</a><a href="report.html">Results</a><a href="method.html" class=on aria-current=page>Research</a></nav><div class="gs" role="search"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10.6 10.6L14 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><input id="gq" type="search" placeholder="Search teams, games" autocomplete="off" aria-label="Search teams or games" aria-expanded="false" aria-controls="qres"><kbd>/</kbd><div class="qres" id="qres" hidden role="listbox"></div></div><button class="theme" id="theme" type="button">Auto</button></div></header><div class="status" role="note"><div class="in"><span class="susp">Bets suspended</span><span class="msg">All picks are tracked on paper only.</span><a class="why" href="method.html#suspended">Read why ›</a><span class="stamp" id="stamp"></span></div></div><nav class="tabbar" aria-label="Sections"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 9.5h17M8 3v4M16 3v4M7.5 13.5h4M7.5 16.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Games</a><a href="matchup.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Matchup</a><a href="ratings.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Teams</a><a href="index.html#saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.9.86-4.27 4.15 1 5.87L12 17.02l-5.23 2.76 1-5.87L3.5 9.76l5.9-.86z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Saved</a><button type="button" id="more" aria-expanded="false" aria-controls="sheet" class=on><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/></svg>More</button></nav><div class="scrim" id="scrim" hidden></div><div class="sheet" id="sheet" hidden role="dialog" aria-label="More pages"><a href="report.html">Results <span>›</span></a><a href="lines.html">Lines &amp; flags <span>›</span></a><a href="playoff.html">Playoff odds <span>›</span></a><a href="method.html">How it works <span>›</span></a><a href="v2.html">Model 2.0 <span>›</span></a><button class="row" type="button" id="theme2">Theme <span>Auto</span></button></div><div class="wrap"><main id="content" tabindex="-1"><nav class="subnav" aria-label="In this section"><a href="method.html">How it works</a><a href="v2.html" class=on aria-current=page>Model 2.0</a></nav><div class="phead"><div class="pt"><div class="ovl" id="povl"></div><h1 id="ptitle">Model 2.0</h1><div class="sub" id="sub"></div></div><div class="pact" id="pact"></div></div>
 <div class="summary" id="intro"></div>
@@ -560,8 +589,8 @@ tr.day td{font:700 12px var(--ui);letter-spacing:.08em;text-transform:uppercase;
 <p class="when" style="margin-top:28px">Model 2.0 is a separate research model. Sportsbook lines are never inputs. Nothing here is betting advice.</p>
 <p class="note" id="foot"></p>
 </main></div>
-<script src="data.js?v=25633743"></script>
-<script src="v2data.js?v=25633743"></script><style>.det td{background:var(--soft)}.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media(max-width:700px){.dgrid{grid-template-columns:1fr}}</style>
+<script src="data.js?v=73198510"></script>
+<script src="v2data.js?v=73198510"></script><style>.det td{background:var(--soft)}.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media(max-width:700px){.dgrid{grid-template-columns:1fr}}</style>
 <script>
 const D=window.DATA;
 if(!D){document.querySelector('.wrap').insertAdjacentHTML('afterbegin','<div class="summary"><b>Data unavailable.</b> The latest update did not publish its data file. It should be back after the next scheduled run.</div>');throw new Error('data.js missing');}
@@ -728,7 +757,20 @@ function liveCard(L){if(!L||!L.n)return `<div class="summary"><p>No graded games
  <tr><td>Current model (v1)</td><td>${r(L.v1.margin)}</td><td>${r(L.v1.total)}</td></tr>
  <tr><td>Opening line</td><td>${r(L.open.margin)}</td><td>${r(L.open.total)}</td></tr>
  <tr><td>Last line before kickoff</td><td>${r(L.close.margin)}</td><td>${r(L.close.total)}</td></tr></tbody></table></div>
- <p class="muted">Games graded: ${L.n} (FBS vs FBS). Win-chance Brier score: ${f3(L.v2.brier)}. Model 2.0's side against the opening line: spreads ${rc(L.leans.spread_open)}, totals ${rc(L.leans.total_open)}; against the last line: spreads ${rc(L.leans.spread_close)}, totals ${rc(L.leans.total_close)}. These are research records, not bets: break-even at −110 is 52.4%.</p>`;}
+ <p class="muted">Games graded: ${L.n} (FBS vs FBS). Win-chance Brier score: ${f3(L.v2.brier)}.</p>
+ <h3>Model 2.0's side against the line</h3>
+ <div class="tbl"><table><thead><tr><th>Graded against</th><th>Spreads</th><th>Totals</th></tr></thead><tbody>
+ ${L.leans.spread_first?`<tr style="font-weight:600"><td>The line when Model 2.0 first forecast the game<span class="muted" style="display:block;font-weight:400">the fairest test: a line that existed when the forecast did${L.leans.n_first<L.n?` (${L.leans.n_first} of ${L.n} games)`:''}</span></td><td>${rc(L.leans.spread_first)}</td><td>${rc(L.leans.total_first)}</td></tr>
+ <tr><td>The line saved with its final forecast</td><td>${rc(L.leans.spread_own)}</td><td>${rc(L.leans.total_own)}</td></tr>`:''}
+ <tr><td>Last line before kickoff</td><td>${rc(L.leans.spread_close)}</td><td>${rc(L.leans.total_close)}</td></tr>
+ <tr><td>Opening line<span class="muted" style="display:block">flatters Model 2.0: openers came out about a day before its first forecast, and lines move toward the result</span></td><td>${rc(L.leans.spread_open)}</td><td>${rc(L.leans.total_open)}</td></tr>
+ </tbody></table></div>
+ <p class="muted">An exact tie with the line is a pass and isn't counted. These are research records, not bets: break-even at −110 is 52.4%.</p>
+ ${L.disagreement?(()=>{const D2=L.disagreement,c=x=>x&&x.n?`${f2(x.mae)} <span class="muted">(${x.n})</span>`:'—';
+  return `<h3>Does disagreement predict bigger misses?</h3><div class="tbl"><table><thead><tr><th>Games where…</th><th>Model 2.0's average margin miss</th></tr></thead><tbody>
+  <tr><td>The five new models agree closely</td><td>${c(D2.agree.strong)}</td></tr><tr><td>…roughly agree</td><td>${c(D2.agree.moderate)}</td></tr><tr><td>…disagree</td><td>${c(D2.agree.weak)}</td></tr>
+  <tr><td>Model 2.0 and the current model are within 3 points</td><td>${c(D2.v1_gap.small)}</td></tr><tr><td>…3 or more points apart</td><td>${c(D2.v1_gap.large)}</td></tr></tbody></table></div>
+  <p class="muted">If disagreement meant less reliable forecasts, the misses would grow down each group. Small samples: read the counts in brackets.</p>`;})():''}`;}
 function btCard(R){if(!R)return '<p>Backtest not available yet.</p>';
  const A=R.accuracy||[];const order=['ens','v1','bayes','poss','matchup','personnel','ml','massey','elo','open','close'];
  const rows=order.map(k=>A.find(a=>a.model===k)).filter(Boolean).map(a=>`<tr${a.model==='ens'?' style="font-weight:600"':''}><td>${NAMES[a.model]||a.model}</td><td>${f2(a.margin_mae)}${a.model==='open'||a.model==='close'?` <span class="muted">(${a.n})</span>`:''}</td><td>${a.total_mae==null?'—':f2(a.total_mae)}</td><td>${fmt(a.margin_bias)}</td><td>${a.total_bias==null?'—':fmt(a.total_bias)}</td><td>${a.brier==null?'—':f3(a.brier)}</td><td>${a.cover80_margin==null?'—':pct(a.cover80_margin)}</td></tr>`).join('');
