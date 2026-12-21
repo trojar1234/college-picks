@@ -54,6 +54,25 @@ def test_best_line():
     b = lines.best_line(books, "total", "under")
     check(b["line"] == 53.0, "best under is the highest total")
     check(lines.best_line([], "spread", "home") is None, "no books -> no best line")
+    # Every book is priced with the same key-number weights, whatever order the books arrive in
+    # (until Dec 2026 the ranking reused the weights' variable name, so the first book's ranking
+    # became the next book's "weights").
+    import random
+    kw = [0.0, 0.94, 0.78, 2.61, 0.98, 0.68, 0.91, 2.26, 0.82, 0.41, 1.36, 0.75, 0.47, 0.62, 1.4]
+    bk = [dict(book="A", spread=0.5, home_price=-110, away_price=-110), dict(book="B", spread=-7.5, home_price=273, away_price=-400),
+          dict(book="C", spread=-3.0, home_price=-105, away_price=-115), dict(book="D", spread=-3.0, home_price=-105, away_price=-115),
+          dict(book="E", spread=-2.5, home_price=None, away_price=None)]
+    seen = set()
+    for _ in range(24):
+        random.shuffle(bk)
+        r = lines.best_line(bk, "spread", "home", model=0.6, sd=15.7, shrink=0.25, key=kw)
+        seen.add(tuple(sorted(r.items())))
+    one = dict(next(iter(seen)))
+    ref = float(np.median([b["spread"] for b in bk]))
+    exact = lines._cover_prob("spread", "home", one["line"], 0.6, 15.7, 0.25, ref, kw)[0]
+    check(len(seen) == 1, "best book: the same answer whatever order the books arrive in")
+    check(abs(exact - one["p"]) < 0.0006, "best book: every quote priced with the real key-number weights")
+    check(all(dict(x)["book"] != "E" for x in seen), "best book: a quote with no price is never the best offer")
 
 
 def test_prices_and_eligibility():
@@ -256,6 +275,19 @@ def test_no_leakage():
           "backtest: changing week 4's results leaves every projection up to week 4 unchanged")
     check(not np.allclose(m.loc[~early, "pred_h"], m.loc[~early, "pred_h_2"]),
           "backtest: later weeks do learn from week 4 (the test can see a change)")
+    # A game labeled week 2 but played after week 6 (2020's spring games): its result must not reach
+    # the projections for weeks 3-6, which kicked off before it was played.
+    bt["start"] = pd.Timestamp("2022-09-01", tz="UTC") + pd.to_timedelta((bt.season - 2022) * 365 + bt.wk * 7, unit="D")
+    late = bt.index[(bt.season == 2024) & (bt.wk == 2)][:5]
+    bt.loc[late, "start"] = pd.Timestamp("2025-03-01", tz="UTC")
+    a = model.walk_forward(bt, 2023)
+    bt3 = bt.copy()
+    bt3.loc[late, "home_pts"] = bt3.loc[late, "home_pts"] + 35
+    b = model.walk_forward(bt3, 2023)
+    m = a.merge(b, on="game_id", suffixes=("", "_2"))
+    before = (m.season == 2024) & (m.wk >= 3) & ~m.game_id.isin(bt.loc[late, "game_id"])
+    check(np.allclose(m.loc[before, "pred_h"], m.loc[before, "pred_h_2"]),
+          "backtest: a game played months after its week label never teaches the weeks before it was played")
 
 
 def test_storage():

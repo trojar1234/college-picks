@@ -118,7 +118,7 @@ def run_chain(SEASONS, lam, backtest=True, players=None, use=()):
                 R = ratings_from(_rows_before(S, cut), ctx, lam)
                 gp = int((g.completed & (g.start < cut)).sum())
                 for r in done[done.wk == wk].itertuples():
-                    bt.append(dict(season=s, wk=wk, game_id=r.game_id, home=r.home, away=r.away,
+                    bt.append(dict(season=s, wk=wk, start=r.start, game_id=r.game_id, home=r.home, away=r.away,
                                    home_pts=r.home_pts, away_pts=r.away_pts,
                                    home_tier=tiers.get(r.home), away_tier=tiers.get(r.away),
                                    games_played=gp, **game_feats(R, r.home, r.away, r.neutral)))
@@ -269,11 +269,16 @@ def walk_forward(bt, eval_from, groups=()):
         cur = bt[bt.season == s]
         # Refit the points conversion each week, as the live model does. With the totals model the margin
         # still comes from this conversion (the total from the season's totals fit), so it is refit too.
+        # The clock is the kickoff time, not the week label: a game labeled week 3 but played months later
+        # (2020's spring games) must not teach the conversion used for the autumn weeks after it.
         sf_tr, sf_cur = side_frame(train), side_frame(cur)
-        sf_cur["wk"] = sf_cur.game_id.map(cur.drop_duplicates("game_id").set_index("game_id").wk)
+        g1 = cur.drop_duplicates("game_id").set_index("game_id")
+        dated = "start" in cur
+        sf_cur["_t"] = sf_cur.game_id.map(pd.to_datetime(g1.start, utc=True) if dated else g1.wk)
         ps = []
         for w in sorted(cur.wk.unique()):
-            tr = pd.concat([sf_tr, sf_cur[sf_cur.wk < w].drop(columns="wk")], ignore_index=True)
+            cut = pd.to_datetime(cur.loc[cur.wk == w, "start"], utc=True).min() if dated else w
+            tr = pd.concat([sf_tr, sf_cur[sf_cur._t < cut].drop(columns="_t")], ignore_index=True)
             c = fit_conv(tr[tr.pts.notna()], groups)  # unplayed or cancelled games carry no information
             ps.append(predict_bt(cur[cur.wk == w], c, groups, tm))
         p = pd.concat(ps)

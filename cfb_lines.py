@@ -307,15 +307,20 @@ def best_line(books, kind, side, model=None, sd=16.0, shrink=1.0, key=None):
             price = b.get("over_price" if side == "over" else "under_price")
             val = -line if side == "over" else line
         price = None if price is None or price != price else int(price)
+        if model is not None and price is None:
+            continue  # no price, no executable offer: never the "best" book
         if model is not None:
             pw, pp = _cover_prob(kind, side, line, model, sd, shrink, ref, key)
-            key = (ev(pw, pp, price), val)
+            rank = (ev(pw, pp, price), val)
         else:
             pw = pp = None
-            key = (val, _payout(price))
-        if best is None or key > best[0]:
-            best = (key, dict(book=b.get("book"), line=line, price=price,
-                              **({} if pw is None else dict(p=round(pw, 3), ev=round(key[0], 3)))))
+            rank = (val, _payout(price))
+        # (`rank`, not `key`: `key` holds the key-number weights and must reach every book unchanged.
+        # Exact ties go to the book name, so the order the books arrive in never matters.)
+        rank = (*rank, str(b.get("book") or ""))
+        if best is None or rank > best[0]:
+            best = (rank, dict(book=b.get("book"), line=line, price=price,
+                               **({} if pw is None else dict(p=round(pw, 3), ev=round(rank[0], 3)))))
     return best[1] if best else None
 
 
