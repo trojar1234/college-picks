@@ -25,6 +25,44 @@ BACKTEST = DIR / "backtest.json"
 WEIGHTS = DIR / "weights.json"
 
 
+def _first(k, p):
+    """A game's first Model 2.0 forecast and the line it was saved with: the one stored with the record (from
+    Dec 21, 2026), or the one rebuilt from the repository's history for older records. It must be the forecast
+    made at the record's first_ts; anything else is not trusted (None)."""
+    f = p.get("first")
+    if f and f.get("ts") == p.get("first_ts"):
+        return f
+    try:
+        from v2_first import FIRST_2026
+    except Exception:
+        return None
+    f = FIRST_2026.get(str(k))
+    return f if f and f.get("ts") == p.get("first_ts") else None
+
+
+def _side(model_line, line, result):
+    """A model's side against a line (home view, negative = home favored for spreads), graded: win/loss/push,
+    None when the model sits exactly on the line or a number is missing."""
+    if model_line is None or line is None:
+        return None
+    side = 1 if model_line < line else -1 if model_line > line else 0
+    if not side:
+        return None
+    v = (result + line) * side
+    return "win" if v > 0 else "loss" if v < 0 else "push"
+
+
+def _side_total(model_total, line, total):
+    """The model's over/under against a total line, graded (None when exactly on the line or missing)."""
+    if model_total is None or line is None:
+        return None
+    side = 1 if model_total > line else -1 if model_total < line else 0
+    if not side:
+        return None
+    v = (total - line) * side
+    return "win" if v > 0 else "loss" if v < 0 else "push"
+
+
 def _rec_path(season):
     return DIR / f"predictions_{season}.json"
 
@@ -160,13 +198,43 @@ def scorecard(rec):
         return dict(w=w, l=l, p=pu, pct=round(w / (w + l), 3) if w + l else None)
 
     br = [(p["result"]["p_home"] - float(p["result"]["home_won"])) ** 2 for p in g if p["result"].get("p_home") is not None]
-    return dict(n=len(g), since=min(p["first_ts"] for p in g),
+
+    # Against the line that existed when the forecast was made (an outside audit, Dec 21, 2026: the opener came out
+    # about a day before Model 2.0's first forecast, so grading against it flatters the record)
+    def at_line(pairs):
+        v = [x for x in pairs if x]
+        w, l, pu = v.count("win"), v.count("loss"), v.count("push")
+        return dict(w=w, l=l, p=pu, pct=round(w / (w + l), 3) if w + l else None)
+    gk = [(k, p) for k, p in rec.items() if p.get("result") and not p.get("mismatch")]
+    own_s, own_t, fst_s, fst_t, nf = [], [], [], [], 0
+    for k, p in gk:
+        r = p["result"]
+        mar, tot = r["home_pts"] - r["away_pts"], r["home_pts"] + r["away_pts"]
+        m = p.get("market") or {}
+        own_s.append(_side(p.get("spread"), m.get("spread"), mar))
+        own_t.append(_side_total(p.get("total"), m.get("total"), tot))
+        f = _first(k, p)
+        if f:
+            nf += 1
+            fst_s.append(_side(f.get("spread"), f.get("line"), mar))
+            fst_t.append(_side_total(f.get("total"), f.get("line_total"), tot))
+    # Does disagreement predict bigger misses? (live games; the backtest asks the same on past seasons)
+    def grp(rows):
+        v = [abs(p["result"]["err_margin"]) for p in rows if p["result"].get("err_margin") is not None]
+        return dict(n=len(v), mae=round(float(np.mean(v)), 2) if v else None)
+    dis = dict(agree={a: grp([p for p in g if p.get("agree") == a]) for a in ("strong", "moderate", "weak")})
+    with_v1 = [p for p in g if p.get("v1")]
+    gap = lambda p: abs(p["v1"][0] - p["margin"])
+    dis["v1_gap"] = dict(small=grp([p for p in with_v1 if gap(p) < 3]), large=grp([p for p in with_v1 if gap(p) >= 3]))
+    return dict(n=len(g), since=min(p["first_ts"] for p in g), disagreement=dis,
                 v2=dict(margin=mae("err_margin"), total=mae("err_total"), brier=round(float(np.mean(br)), 4) if br else None),
                 v1=dict(margin=mae("v1_err_margin"), total=mae("v1_err_total")),
                 close=dict(margin=mae("close_err_margin"), total=mae("close_err_total")),
                 open=dict(margin=mae("open_err_margin"), total=mae("open_err_total")),
                 leans=dict(spread_open=rec_("ats_open"), spread_close=rec_("ats_close"),
-                           total_open=rec_("ou_open"), total_close=rec_("ou_close")))
+                           total_open=rec_("ou_open"), total_close=rec_("ou_close"),
+                           spread_own=at_line(own_s), total_own=at_line(own_t),
+                           spread_first=at_line(fst_s), total_first=at_line(fst_t), n_first=nf))
 
 
 def run(mode, SEASONS, pfeat, passing, v1_wf, preds, store, season, wk, now, mview):
@@ -225,7 +293,9 @@ def run(mode, SEASONS, pfeat, passing, v1_wf, preds, store, season, wk, now, mvi
             if lo < lead <= hi and str(hi) not in fz:
                 fz[str(hi)] = dict(snap, lead_h=round(lead, 1))
         rec[k] = dict(p, first_ts=first, ts=now.isoformat(), v1=list(v1_live.get(p["game_id"], [])) or None,
-                      first=old.get("first") or snap, freeze=fz)
+                      first=old.get("first"), freeze=fz)
+        # a record that existed before first forecasts were saved gets its true first (rebuilt), never a later one
+        rec[k]["first"] = _first(k, rec[k]) or (snap if not old else None)
         if rec[k].get("result"):
             rec[k].pop("result")
     if G is None:

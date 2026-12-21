@@ -82,7 +82,20 @@ function liveCard(L){if(!L||!L.n)return `<div class="summary"><p>No graded games
  <tr><td>Current model (v1)</td><td>${r(L.v1.margin)}</td><td>${r(L.v1.total)}</td></tr>
  <tr><td>Opening line</td><td>${r(L.open.margin)}</td><td>${r(L.open.total)}</td></tr>
  <tr><td>Last line before kickoff</td><td>${r(L.close.margin)}</td><td>${r(L.close.total)}</td></tr></tbody></table></div>
- <p class="muted">Games graded: ${L.n} (FBS vs FBS). Win-chance Brier score: ${f3(L.v2.brier)}. Model 2.0's side against the opening line: spreads ${rc(L.leans.spread_open)}, totals ${rc(L.leans.total_open)}; against the last line: spreads ${rc(L.leans.spread_close)}, totals ${rc(L.leans.total_close)}. These are research records, not bets: break-even at −110 is 52.4%.</p>`;}
+ <p class="muted">Games graded: ${L.n} (FBS vs FBS). Win-chance Brier score: ${f3(L.v2.brier)}.</p>
+ <h3>Model 2.0's side against the line</h3>
+ <div class="tbl"><table><thead><tr><th>Graded against</th><th>Spreads</th><th>Totals</th></tr></thead><tbody>
+ ${L.leans.spread_first?`<tr style="font-weight:600"><td>The line when Model 2.0 first forecast the game<span class="muted" style="display:block;font-weight:400">the fairest test: a line that existed when the forecast did${L.leans.n_first<L.n?` (${L.leans.n_first} of ${L.n} games)`:''}</span></td><td>${rc(L.leans.spread_first)}</td><td>${rc(L.leans.total_first)}</td></tr>
+ <tr><td>The line saved with its final forecast</td><td>${rc(L.leans.spread_own)}</td><td>${rc(L.leans.total_own)}</td></tr>`:''}
+ <tr><td>Last line before kickoff</td><td>${rc(L.leans.spread_close)}</td><td>${rc(L.leans.total_close)}</td></tr>
+ <tr><td>Opening line<span class="muted" style="display:block">flatters Model 2.0: openers came out about a day before its first forecast, and lines move toward the result</span></td><td>${rc(L.leans.spread_open)}</td><td>${rc(L.leans.total_open)}</td></tr>
+ </tbody></table></div>
+ <p class="muted">An exact tie with the line is a pass and isn't counted. These are research records, not bets: break-even at −110 is 52.4%.</p>
+ ${L.disagreement?(()=>{const D2=L.disagreement,c=x=>x&&x.n?`${f2(x.mae)} <span class="muted">(${x.n})</span>`:'—';
+  return `<h3>Does disagreement predict bigger misses?</h3><div class="tbl"><table><thead><tr><th>Games where…</th><th>Model 2.0's average margin miss</th></tr></thead><tbody>
+  <tr><td>The five new models agree closely</td><td>${c(D2.agree.strong)}</td></tr><tr><td>…roughly agree</td><td>${c(D2.agree.moderate)}</td></tr><tr><td>…disagree</td><td>${c(D2.agree.weak)}</td></tr>
+  <tr><td>Model 2.0 and the current model are within 3 points</td><td>${c(D2.v1_gap.small)}</td></tr><tr><td>…3 or more points apart</td><td>${c(D2.v1_gap.large)}</td></tr></tbody></table></div>
+  <p class="muted">If disagreement meant less reliable forecasts, the misses would grow down each group. Small samples: read the counts in brackets.</p>`;})():''}`;}
 function btCard(R){if(!R)return '<p>Backtest not available yet.</p>';
  const A=R.accuracy||[];const order=['ens','v1','bayes','poss','matchup','personnel','ml','massey','elo','open','close'];
  const rows=order.map(k=>A.find(a=>a.model===k)).filter(Boolean).map(a=>`<tr${a.model==='ens'?' style="font-weight:600"':''}><td>${NAMES[a.model]||a.model}</td><td>${f2(a.margin_mae)}${a.model==='open'||a.model==='close'?` <span class="muted">(${a.n})</span>`:''}</td><td>${a.total_mae==null?'—':f2(a.total_mae)}</td><td>${fmt(a.margin_bias)}</td><td>${a.total_bias==null?'—':fmt(a.total_bias)}</td><td>${a.brier==null?'—':f3(a.brier)}</td><td>${a.cover80_margin==null?'—':pct(a.cover80_margin)}</td></tr>`).join('');

@@ -469,7 +469,10 @@ def test_bracket():
         return
     prog = ("global.window={};" + (site / "data.js").read_text() + (site / "model.js").read_text() +
             "const D=window.DATA,MODEL=window.MODEL;" + ui.MODEL_FN + ui.BRACKET_FN +
-            ";const B=window.BRACKET;console.log(JSON.stringify(B?{rows:B.rows,played:B.played,n:(D.playoff||[]).length}:null));")
+            ";const B=window.BRACKET;let K=null;if(B){const q=Object.keys(B.qf[1]).filter(t=>B.qf[1][t]>0&&B.qf[1][t]<1);"
+            "if(q.length===2){const k=B.pk(q[0],q[1]),f={};f[k]=q[1];const X=bracketOdds(f);"
+            "K={team:q[1],qf:X.qf[1][q[1]],title:X.rows.reduce((a,r)=>a+r.title,0),gone:X.rows.find(r=>r.team===q[0]).title};}}"
+            "console.log(JSON.stringify(B?{rows:B.rows,played:B.played,n:(D.playoff||[]).length,pick:K}:null));")
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
         f.write(prog)
     r = subprocess.run([node, f.name], capture_output=True, text=True)
@@ -491,6 +494,10 @@ def test_bracket():
     for k, w in out["played"].items():
         lost |= set(k.split("|")) - {w}
     check(all(x["title"] == 0 for x in rows if x["team"] in lost), "teams already eliminated have no playoff chances")
+    k = out.get("pick")
+    if k:
+        check(abs(k["qf"] - 1) < 1e-9 and abs(k["title"] - 1) < 1e-6 and k["gone"] == 0,
+              "a bracket pick makes that team certain to advance, knocks out the other, and the odds still add up")
 
 
 def test_cfp_seeds():
@@ -515,6 +522,48 @@ def test_cfp_seeds():
           "every playoff game keeps its round and both seeds")
     games2, seeds2 = site.cfp_games([r for r in raw if r["id"] >= 10], known_seeds=want)
     check(seeds2 == want and all(g["hs"] and g["as"] for g in games2), "saved seeds fill in when the feed drops them all")
+
+
+def test_ledger():
+    """Every bet ever issued stays on record (an outside audit, Dec 21, 2026): a bet made by one policy and then
+    replaced by a newer policy before kickoff is archived, and the every-bet view counts it."""
+    import cfb_predict as predict
+    now = pd.Timestamp("2026-11-15T12:00:00Z")
+    base = dict(game_id=1, start="2026-11-21T17:00:00+00:00", home="Army", away="East Carolina", wk=13, low_conf=[],
+                model_spread=-3.0, model_total=50.0, p_home_win=0.6, spread_flag=False, total_flag=True, total_side="over",
+                total_edge=7.5, market=dict(spread=-3.0, total=42.5, books=[{"book": "x"}], total_books=3, total_ts=now.isoformat(),
+                                            spread_books=3, spread_ts=now.isoformat()), fit_id="a")
+    susp = getattr(C, "BETS_SUSPENDED", False)
+    C.BETS_SUSPENDED = False
+    try:
+        st = predict.update_store({}, [base], now, "5|old")
+        had = bool(st["1"].get("first_total_flag"))
+        later = dict(base, model_total=52.0, market=dict(base["market"], total=44.5))
+        st = predict.update_store(st, [later], now + pd.Timedelta(hours=20), "6|new")
+    finally:
+        C.BETS_SUSPENDED = susp
+    arch = st["1"].get("issued") or []
+    check(had and len(arch) == 1 and arch[0]["version"] == "5|old" and arch[0]["line"] == 42.5,
+          "a bet replaced by a newer policy before kickoff is archived, not lost")
+    st["1"]["version"] = "6|new"
+    st["1"]["result"] = dict(home_pts=10, away_pts=6, err_margin=0, err_total=0)
+    led = report.issued(st, None, 2026)
+    v = {x["key"]: x for x in led["views"]}
+    check(v["policy"]["n"] == 2 and v["earliest"]["n"] == 1 and v["policy"]["l"] == 2,
+          "the every-bet view counts both policies' bets; the earliest view counts the game once")
+
+
+def test_model2_first():
+    """Model 2.0 is graded against the line that existed when it first forecast a game, and a stored first forecast
+    that isn't the one made at the record's first time is never trusted."""
+    import v2_live as VL
+    p = dict(first_ts="2026-12-01T00:00:00+00:00", first=dict(ts="2026-12-05T00:00:00+00:00", spread=-3, line=-1))
+    check(VL._first("999999", p) is None, "a first forecast saved later than the record's first time is rejected")
+    p["first"]["ts"] = p["first_ts"]
+    check(VL._first("999999", p) is p["first"], "the true first forecast is used")
+    check(VL._side(-10, -3, 8) == "win" and VL._side(-10, -3, 1) == "loss" and VL._side(-3, -3, 5) is None,
+          "spread side: model -10 vs line -3 takes the home side; exactly on the line is a pass")
+    check(VL._side_total(50, 45, 49) == "win" and VL._side_total(40, 45, 49) == "loss", "total side: over and under graded")
 
 
 def test_model2():
@@ -591,6 +640,8 @@ if __name__ == "__main__":
     test_published()
     test_bracket()
     test_cfp_seeds()
+    test_ledger()
+    test_model2_first()
     if FAIL:
         print(f"\n{len(FAIL)} check(s) failed. Nothing should be published until they pass.")
         sys.exit(1)

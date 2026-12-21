@@ -14,12 +14,12 @@ a status strip (bets suspended or not, and when the model and lines last updated
 
 | Page | What it answers |
 |---|---|
-| **Games** (`index.html`) | The board: every game by day with team-color badges, projected score, win chances and the model's spread. Simple / Advanced (80% range, Model 2.0, weather) / Market (line, gap to model, movement) views. Filters: watchlist, toss-ups, review flags, conference, day. Insight cards: title odds, closest games, where the two models disagree, where the model picks the market underdog. Select a game for **Who moved?**: model and market, first reading vs latest, a step chart of both, the current gap, the two models side by side, and the frozen forecasts. |
+| **Games** (`index.html`) | The board: every game by day with team-color badges, projected score, win chances and the model's spread. Simple / Advanced (80% range, Model 2.0, weather) / Market (line, gap to model, movement) views. Filters: watchlist, toss-ups, review flags, conference, day. Insight cards: title odds, closest games, where the two models disagree, where the model picks the market underdog. Select a game for **Who moved?**: model and market, first reading vs latest, a step chart of both, the current gap, the two models side by side (with each of Model 2.0's parts and its weight), and the frozen forecasts. |
 | **Lines & flags** (`lines.html`) | The previous projections page: the week's bets and flags (paper only while suspended), the line vs the model, every book's line and price, line history and the full detail for each game. |
-| **Playoff** (`playoff.html`) | The 12-team bracket with results so far and each team's chance to reach the semifinals, the final and win the title, worked out exactly (no simulation) from this week's win chances. |
+| **Playoff** (`playoff.html`) | The 12-team bracket with results so far and each team's chance to reach the semifinals, the final and win the title, worked out exactly (no simulation) from this week's win chances. Tap teams to pick winners and watch every chance update; the likeliest title games; picks live in the address, so a bracket can be shared. |
 | **Matchup** | Any two teams at any venue: projected score, win chance, where each team stands out, team strength, head-to-head ranks, the same game at all three venues, 80% range and fair moneyline. Swap, a what-if slider (backup QB, key starter out) and a shareable link. |
-| **Teams** (`ratings.html`, `team.html#Team`) | Every FBS team's power rating, movement, expected wins and offense/defense; each team links to its own page: rank and ratings, rating through the season, schedule and results with win chances and projected record, next game (current model and Model 2.0), playoff chances, strengths, and its conference. Follow a team to add its games to your watchlist. |
-| **Results** (`report.html`) | Live results this season (spread and total scorecards: record, units, ROI, drawdown, closing-line value), model vs market on the same games, the backtest (research, not a betting record), results by edge size, cautions, calibration, model tests, every graded game (CSV) and data health. |
+| **Teams** (`ratings.html`, `team.html#Team`) | Every FBS team's power rating, movement, expected wins and offense/defense; each team links to its own page: rank and ratings, rating through the season, schedule and results with win chances and projected record, next game (current model and Model 2.0), playoff chances, strengths, and its conference. Follow a team to add its games to your watchlist. **What changed:** the latest rating move next to the games played since and how each compared with the saved forecast. |
+| **Results** (`report.html`) | Live results this season (spread and total scorecards: record, units, ROI, drawdown, closing-line value), model vs market on the same games, the **weekly report card** (biggest misses with what the play-by-play, garbage time, pregame alerts and the market say about each), **every bet issued** (the current-policy record next to every bet ever published, including ones a newer policy replaced), the backtest (research, not a betting record), results by edge size, cautions, calibration, model tests, every graded game (CSV) and data health. |
 | **How it works** (`method.html`) and **Model 2.0** (`v2.html`) | The method in plain language, why bets are suspended, the changelog; Model 2.0's research projections, live scorecard and backtest. |
 
 The watchlist (starred games and followed teams) is stored in the browser on your device only; nothing is sent anywhere.
@@ -173,6 +173,23 @@ are an expired or mistyped API key, or a change at one of the data providers. Th
 
 ## Changelog
 
+- **Dec 21, 2026, later** (Stage 2 of the new site, and two more audit fixes):
+  - **Every bet issued.** The season record counts only bets made by the policy that made each game's final
+    forecast, so three published bets that a newer policy replaced before kickoff had dropped out of view.
+    `cfb_report.issued` now shows the current-policy record (41 bets, 18–22–1, −5.64 units) next to every bet
+    ever issued (44, 18–25–1, −8.64; 43 counting each game and market once), with each source's start date, and
+    `update_store` archives any bet a newer policy replaces (`issued` on the game) so it can't drop out again.
+    The 7 bets from the first run (Oct 7), made before policies were recorded and before the 7-point rule, are
+    listed apart.
+  - **Model 2.0 graded at its own lines.** Its record against the opener (55–34–1 spreads, 53–36 totals) used
+    lines that came out about a day before its first forecast. It's now also graded against the line when it
+    first forecast each game (48–37–3, 46–43) and the line saved with its final forecast (47–41–1, 47–41–2).
+    First forecasts before Dec 21 were rebuilt from this repository's commit history (`v2_first.py`; each one's
+    time matches the record). Fixed: Stage 1 had saved a later forecast as the "first" for 33 games already in
+    the record; a first forecast is now only trusted if it was made at the record's first time.
+  - Weekly report card (`cfb_report.report_card`), interactive bracket picks, "What changed?" on team pages
+    (the schedule now carries each finished game's saved forecast), each Model 2.0 part per game, and a live
+    check of whether model disagreement predicts bigger misses (so far it doesn't).
 - **Dec 21, 2026** (new site): Games board, team pages, playoff odds, redesigned Matchup, search, watchlist and "Who moved?"
   (see "The website"); forecasts frozen at 72/24/6/1 hours before kickoff and every projection or line change kept
   (`cfb_predict._track`, `v2_live`); the page frame, styles and the new pages live in `cfb_ui.py`; the old projections page is

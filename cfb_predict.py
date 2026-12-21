@@ -358,6 +358,16 @@ def update_store(store, preds, now, version):
         fm = old.get("first_model") if old.get("version") == version else None
         new["first_model"] = fm or dict(ts=now.isoformat(), spread=p["model_spread"], total=p["model_total"])
         new["track"], new["freeze"] = _track(old, p, now, version)
+        # Every bet ever issued for this game stays on record: when a new policy takes over before kickoff,
+        # the old policy's bet is archived here instead of disappearing (the Results page shows them all).
+        hist = list(old.get("issued") or [])
+        for kind in ("spread", "total"):
+            f = old.get(f"first_{kind}_flag")
+            if f and f.get("version") and f.get("version") != version and \
+                    not any(h.get("market") == kind and h.get("ts") == f.get("ts") for h in hist):
+                hist.append(dict(f, market=kind))
+        if hist:
+            new["issued"] = hist
         for kind, line_key in (("spread", "spread"), ("total", "total")):
             fk = f"first_{kind}_flag"
             if old.get(fk) and old[fk].get("version") == version:

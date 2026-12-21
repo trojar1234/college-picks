@@ -538,6 +538,35 @@ tr.day td{font:700 12px var(--ui);letter-spacing:.08em;text-transform:uppercase;
 .sitem{grid-template-columns:auto minmax(0,1fr);align-items:start}
 .sitem .r{grid-column:2;text-align:left}
 .sitem .pill{margin-top:2px}
+/* interactive bracket */
+.pbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 14px;font-size:14px;color:var(--muted)}
+.pbar span{margin-right:auto}
+.bm button.bt{width:100%;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bm button.bt:first-of-type{border-top:0}
+.bm button.bt:hover{background:var(--soft)}
+.bm button.bt:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.bm .bt.mine{background:var(--accbg);box-shadow:inset 3px 0 0 var(--acc)}
+.bm .bt.mine .nm{font-weight:700}
+.champ{display:flex;align-items:center;gap:16px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c,var(--acc));border-radius:12px;padding:14px 18px;margin:0 0 16px;box-shadow:var(--shadow)}
+.champ .cn{font:600 26px/1.1 var(--serif);margin:2px 0 4px}
+.finals{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.finals .fg{padding:13px 15px}
+.finals .tm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600}
+.finals .fp{margin:8px 0 4px;font-size:15px}
+.finals .fp b{font:700 20px var(--disp)}
+.mh .when{font:500 13px var(--ui);letter-spacing:0}
+.odds .dl{font:600 12px var(--ui);margin-left:6px}
+/* weekly report card */
+.cardl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.ci2{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
+.ci2 .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.ci2 .mi{margin-left:auto;font-size:13.5px;color:var(--muted)}
+.ci2 ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;color:var(--muted)}
+.ci2 li{margin:2px 0}
+.wc{margin:8px 0 0;font-size:14px;padding-top:8px;border-top:1px solid var(--line)}
+.wc .when{display:block;margin-top:3px}
+.insd{margin-top:6px}.insd summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--acc)}
+.insd[open] summary{margin-bottom:4px}
 """
 CSS = TOKENS + LEGACY_CSS + NEW_CSS
 
@@ -778,17 +807,18 @@ BRACKET_FN = r"""
 // first round 5v12, 6v11, 7v10, 8v9 at the higher seed; quarterfinals 1, 4, 3, 2 against those winners;
 // semifinals (1/8/9 vs 4/5/12) and (2/7/10 vs 3/6/11); then the final. Games still to be played use this
 // week's projection when one exists, otherwise the same formula at a neutral site.
-function bracketOdds(){
+function bracketOdds(forced){forced=forced||{};
  const P=D.playoff||[];if(P.length<4||!window.MODEL||!MODEL.conv)return null;
  const seed={};for(const g of P){if(g.home&&g.hs)seed[g.hs]=g.home;if(g.away&&g.as)seed[g.as]=g.away;}
  for(let s=1;s<=12;s++)if(!seed[s])return null; // the whole field must be known, or the odds would be wrong
  const played={};for(const g of P){if(g.completed&&g.hp!=null&&g.ap!=null){played[[g.home,g.away].sort().join('|')]=g.hp>g.ap?g.home:g.away;}}
- const wp=(a,b)=>{const k=[a,b].sort().join('|');if(k in played)return played[k]===a?1:0;
+ const pk=(a,b)=>[a,b].sort().join('|'),occurs=new Set();
+ const wp=(a,b)=>{const k=pk(a,b);if(k in played)return played[k]===a?1:0;if(k in forced)return forced[k]===a?1:0;
   const g=(D.games||[]).find(x=>!x.completed&&x.p_home_win!=null&&((x.home===a&&x.away===b)||(x.home===b&&x.away===a)));
   if(g)return g.home===a?g.p_home_win:1-g.p_home_win;
   const r=project(a,b,true);return winP(r.ph-r.pa);};
  const one=s=>seed[s]?{[seed[s]]:1}:{};
- const meet=(A,B)=>{const o={};for(const a in A)for(const b in B){const p=A[a]*B[b],w=wp(a,b);o[a]=(o[a]||0)+p*w;o[b]=(o[b]||0)+p*(1-w);}return o;};
+ const meet=(A,B)=>{const o={};for(const a in A)for(const b in B){const p=A[a]*B[b];if(p<=0)continue;occurs.add(pk(a,b));const w=wp(a,b);o[a]=(o[a]||0)+p*w;o[b]=(o[b]||0)+p*(1-w);}return o;};
  const fr={5:meet(one(5),one(12)),6:meet(one(6),one(11)),7:meet(one(7),one(10)),8:meet(one(8),one(9))};
  const qf={1:meet(one(1),fr[8]),4:meet(one(4),fr[5]),3:meet(one(3),fr[6]),2:meet(one(2),fr[7])};
  const sf={a:meet(qf[1],qf[4]),b:meet(qf[2],qf[3])};
@@ -797,7 +827,10 @@ function bracketOdds(){
  const rows=teams.map(t=>({team:t,seed:sOf[t],qf:(qf[1][t]||0)+(qf[2][t]||0)+(qf[3][t]||0)+(qf[4][t]||0),
   semi:(sf.a[t]||0)+(sf.b[t]||0),title:fin[t]||0,
   alive:sOf[t]<=4||Object.values(fr).some(d=>(d[t]||0)>0)})).sort((a,b)=>b.title-a.title||a.seed-b.seed);
- return {seed,fr,qf,sf,fin,rows,wp,played,title:rows.filter(r=>r.title>0).map(r=>({team:r.team,p:r.title}))};}
+ // the likeliest title games: the two halves of the bracket never meet before the final
+ const finals=[];for(const a in sf.a)for(const b in sf.b){const p=sf.a[a]*sf.b[b];if(p>0)finals.push({a,b,p,pa:wp(a,b)});}
+ finals.sort((x,y)=>y.p-x.p);
+ return {seed,fr,qf,sf,fin,rows,wp,pk,played,occurs,finals,title:rows.filter(r=>r.title>0).map(r=>({team:r.team,p:r.title}))};}
 window.BRACKET=(()=>{try{return bracketOdds();}catch(e){console.log('bracket',e);return null;}})();
 """
 
@@ -935,9 +968,17 @@ function panel(g){
  <p>${[mv(dK,'The market'),mv(dM,'The model')].filter(Boolean).join(' ')}${diffT?' First readings were taken at different times.':''}${isFlag(g)?' This gap is a review flag: bets are suspended, so it is tracked on paper only.':''}</p>
  ${mvChart(g,T,toT)}
  ${m.total!=null||g.model_total!=null?`<div class="kv" style="margin-top:8px"><span>Total: model · market</span><span>${fmt(g.model_total)} · ${m.total??'—'}</span></div>`:''}
- ${v?`<h4 style="margin:14px 0 4px">Two models</h4><div class="kv"><span>Current model</span><span>${sprTxt(g,g.model_spread)} · ${wpS(g.p_home_win)}</span></div><div class="kv"><span>Model 2.0 <span class="when" style="display:inline">research</span></span><span>${sprTxt(g,-v.margin)} · ${wpS(v.p_home)}</span></div>`:''}
+ ${v?`<h4 style="margin:14px 0 4px">Two models</h4><div class="kv"><span>Current model</span><span>${sprTxt(g,g.model_spread)} · ${wpS(g.p_home_win)}</span></div><div class="kv"><span>Model 2.0 <span class="when" style="display:inline">research</span></span><span>${sprTxt(g,-v.margin)} · ${wpS(v.p_home)}</span></div>${inside(g,v)}`:''}
  ${fzr?`<div class="fz"><h4 style="margin:14px 0 4px">Frozen forecasts</h4>${fzr}</div>`:''}
  <div class="lks"><a class="lk" href="lines.html#g${g.game_id}">Full game details ${ICON.chev}</a><a class="lk" href="matchup.html#${encodeURIComponent(g.away)}|${encodeURIComponent(g.home)}|${g.neutral?0:2}">Matchup ${ICON.chev}</a></div></div>`;}
+// Model 2.0's parts: each model's number for this game and the weight Model 2.0 gives it
+const V2NAMES={bayes:'Bayesian ratings',poss:'Possession model',matchup:'Matchup model',personnel:'Personnel model',ml:'Machine learning',v1:'Current model (as an input)'};
+function inside(g,v){const c=v.comp||{},W=((window.V2||{}).weights||{}).margin;const w=W&&W.w||{};const ks=Object.keys(V2NAMES).filter(k=>c[k]);if(!ks.length)return '';
+ const ag={strong:'agree closely',moderate:'roughly agree',weak:'disagree'}[v.agree]||'';
+ return `<details class="insd"><summary>Inside Model 2.0 <span class="when">${ks.length} models</span></summary>
+ <div class="kv when" style="font-size:12px"><span>Model</span><span>Spread · total · weight</span></div>
+ ${ks.map(k=>`<div class="kv"><span>${V2NAMES[k]}</span><span>${sprTxt(g,-c[k][0])} · ${fmt(c[k][1])} <span class="when" style="display:inline">${w['m_'+k]!=null?Math.round(w['m_'+k]*100)+'%':'—'}</span></span></div>`).join('')}
+ <p class="when" style="margin:6px 0 0">${ag?`The five new models ${ag} here (spread ${fmt(v.models_sd)} pts). `:''}Weights are for the spread, set on past seasons; how much the models agree hasn't predicted accuracy so far, so it isn't a confidence signal.</p></details>`;}
 // ---- insight cards ----
 function insights(){
  const out=[],u=upc.filter(g=>g.model_spread!=null);
@@ -1020,6 +1061,21 @@ function trendTxt(t){const h=((D.rating_hist||{})[t]||[]).filter(x=>x[1]!=null);
  if(lo[0]!==h[h.length-1][0]&&cur-lo[1]>=1)return `${esc(t)} has climbed ${(cur-lo[1]).toFixed(1)} points since its ${wk(lo[0])} low.`;
  if(hi[0]!==h[h.length-1][0]&&hi[1]-cur>=1)return `${esc(t)} has slipped ${(hi[1]-cur).toFixed(1)} points from its ${wk(hi[0])} high.`;
  const d=cur-h[0][1];return Math.abs(d)<1?`${esc(t)} is rated about where it started the season.`:`${esc(t)} is ${Math.abs(d).toFixed(1)} points ${d>0?'better':'worse'} than its preseason rating.`;}
+// What changed: the latest rating move, next to the games played since and how they compared with the forecast
+function whatChanged(t){
+ const h=((D.rating_hist||{})[t]||[]).filter(x=>x[1]!=null);if(h.length<2)return '';
+ const [w0,r0]=h[h.length-2],[w1,r1]=h[h.length-1],d=r1-r0;
+ const wl=w=>w===0?'the preseason':w>20?'the bowls':'Week '+w;
+ const gs=(D.schedule||[]).filter(r=>(r[2]===t||r[3]===t)&&r[7]&&r[5]!=null&&r[0]>w0&&r[0]<=w1);
+ const mv=Math.abs(d)<0.05?`Unchanged since ${wl(w0)}.`:`${d>0?'Up':'Down'} ${Math.abs(d).toFixed(1)} since ${wl(w0)}.`;
+ const gtx=gs.map(r=>{const home=r[2]===t,opp=home?r[3]:r[2],us=home?r[5]:r[6],them=home?r[6]:r[5];
+  const res=`${us>them?'Beat':'Lost to'} ${esc(opp)} ${Math.max(us,them)}–${Math.min(us,them)}`;
+  if(r[8]==null)return res+'.';
+  const exp=home?-r[8]:r[8],diff=(us-them)-exp;
+  const e=Math.abs(exp)<0.5?'a toss-up':`a ${Math.round(Math.abs(exp))}-point ${exp>0?'win':'loss'}`;
+  return `${res}; the model expected ${e}, so ${Math.abs(diff)<1?'about as expected':`${Math.round(Math.abs(diff))} points ${diff>0?'better':'worse'} than expected`}.`;}).join(' ');
+ const note=!gs.length&&Math.abs(d)<0.05?'':`<span class="when">Ratings also move with other teams' results, which re-rate past opponents${gs.length?'':'; that is all of this change'}.</span>`;
+ return `<p class="wc"><b>What changed:</b> ${mv} ${gtx||'No game since then.'} ${note}</p>`;}
 function picker(msg){
  const by={};for(const t of D.teams||[]){(by[t.conf||'Other']=by[t.conf||'Other']||[]).push(t);}
  document.querySelector('.phead').hidden=false;document.getElementById('povl').textContent=`${D.season} season`;document.getElementById('ptitle').textContent='Teams';
@@ -1075,7 +1131,7 @@ function render(){
   </div></section>
  <div class="tgrid">
   <div>
-   <div class="panel rchart"><h2>Power rating through the season</h2><div class="when">Points better than an average FBS team on a neutral field</div>${ratingChart(t)}<p style="margin:6px 0 0;font-size:14.5px">${trendTxt(t)}</p></div>
+   <div class="panel rchart"><h2>Power rating through the season</h2><div class="when">Points better than an average FBS team on a neutral field</div>${ratingChart(t)}<p style="margin:6px 0 0;font-size:14.5px">${trendTxt(t)}</p>${whatChanged(t)}</div>
    <div class="panel" style="margin-top:18px"><h2>Schedule and results</h2><div class="when">${rem.length?`Win chances for games still to play · projected record <b>${expW.toFixed(1)}–${(w+l+rem.length-expW).toFixed(1)}</b>`:'Season complete'}</div>
     <table class="sched" style="margin-top:8px"><tbody>${schedRows}</tbody></table></div>
   </div>
@@ -1247,48 +1303,78 @@ window.addEventListener('hashchange',()=>{const h=decodeURIComponent(location.ha
 """
 
 PLAYOFF_BODY = NAV("playoff", "Playoff odds") + r"""<div id="po"></div>"""
-PLAYOFF_JS = r"""
-const BK=window.BRACKET;
+PLAYOFF_JS = r"""const BK0=window.BRACKET;
 document.getElementById('povl').textContent=`${D.season} College Football Playoff`;
 document.getElementById('ptitle').textContent='Playoff odds';
-document.getElementById('sub').innerHTML=BK?`Every remaining game played out from the current ratings. ${freshTxt()}.`:'';
+document.getElementById('sub').innerHTML=BK0?`Every remaining game played out from the current ratings. Tap a team to pick it and see how the odds change. ${freshTxt()}.`:'';
 const out=document.getElementById('po');
-if(!BK){out.innerHTML=`<div class="panel" style="padding:18px"><b>No playoff bracket yet.</b> This page fills in once the 12-team field is set.</div>`;}
+if(!BK0){out.innerHTML=`<div class="panel" style="padding:18px"><b>No playoff bracket yet.</b> This page fills in once the 12-team field is set.</div>`;}
 else{
- const P=D.playoff||[];const S=BK.seed;
+ const P=D.playoff||[];const S=BK0.seed;const seedOf=t=>+(Object.keys(S).find(k=>S[k]===t)||0);
  const gameOf=(a,b)=>P.find(g=>(g.home===a&&g.away===b)||(g.home===b&&g.away===a));
  const pp=x=>x>=0.9995?'✓':x<0.0005?'—':x>0.995?'>99%':x<0.005?'<1%':Math.round(x*100)+'%';
- // a matchup box: known teams with their chance to win it; for later rounds the likeliest entrants
- const box=(dist,label,a,b)=>{
-  const ents=Object.entries(dist).sort((x,y)=>y[1]-x[1]);
-  const g=a&&b?gameOf(a,b):null,done=g&&g.completed&&g.hp!=null;
-  const t=(team,p,extra)=>`<div class="bt${done?(p>0.5?' win':' out'):''}"><span class="sd">${S&&Object.keys(S).find(k=>S[k]===team)||''}</span>${badge(team)}<span class="nm"><a href="${tlink(team)}">${esc(team)}</a></span><span class="p">${extra??pp(p)}</span></div>`;
-  let body;
-  if(a&&b){const pa=dist[a]||0,pb=dist[b]||0;
-   body=t(a,pa,done?String(g.home===a?g.hp:g.ap):null)+t(b,pb,done?String(g.home===b?g.hp:g.ap):null);}
-  else body=ents.slice(0,4).map(([team,p])=>t(team,p)).join('');
-  const foot=g?`${esc((g.bowl||'').replace('College Football Playoff ',''))}${g.start?' · '+esc(ctDay(g.start)):''}`:label;
-  return `<div class="bm">${body}<div class="foot">${foot}</div></div>`;};
- const pair=(s1,d2)=>{const a=S[s1];const ents=Object.entries(d2).filter(x=>x[1]>0);return ents.length===1?[a,ents[0][0]]:[null,null];};
- const frBox=(hi,lo)=>box(BK.fr[hi],'First round',S[hi],S[lo]);
- const qfBox=(top,fr)=>{const [a,b]=pair(top,BK.fr[fr]);return a&&b?box(BK.qf[top],'Quarterfinal',a,b):box(BK.qf[top],'Quarterfinal');};
- const sfBox=(x,y,d)=>{const ea=Object.entries(BK.qf[x]).filter(z=>z[1]>0),eb=Object.entries(BK.qf[y]).filter(z=>z[1]>0);
-  return ea.length===1&&eb.length===1?box(d,'Semifinal',ea[0][0],eb[0][0]):box(d,'Semifinal · likeliest teams');};
- out.innerHTML=`
- <div class="brk" role="region" aria-label="Bracket">
-  <div class="rh">First round</div><div class="rh">Quarterfinals</div><div class="rh">Semifinals</div><div class="rh">Champion</div>
-  <div class="rd">${frBox(8,9)}${frBox(5,12)}${frBox(7,10)}${frBox(6,11)}</div>
-  <div class="rd">${qfBox(1,8)}${qfBox(4,5)}${qfBox(2,7)}${qfBox(3,6)}</div>
-  <div class="rd">${sfBox(1,4,BK.sf.a)}${sfBox(2,3,BK.sf.b)}</div>
-  <div class="rd">${box(BK.fin,'Title chances')}</div>
- </div>
- <h2 class="mh">Every team's path</h2>
- <div class="tbl"><table class="odds"><thead><tr><th>Team</th><th>Seed</th><th>Reach the semifinals</th><th>Reach the final</th><th>Win the title</th></tr></thead><tbody>
- ${BK.rows.map(r=>`<tr${r.title===0&&r.semi===0&&r.qf===0?' class="muted"':''}><td>${badge(r.team)} <a href="${tlink(r.team)}">${esc(r.team)}</a></td><td>${r.seed}</td>
-  ${['qf','semi','title'].map(k=>`<td><span class="num" style="font-size:17px;font-weight:600;display:inline-block;min-width:44px">${pp(r[k])}</span>${r[k]>0&&r[k]<1?`<span class="prob"><span style="width:${(r[k]*100).toFixed(1)}%"></span></span>`:''}</td>`).join('')}</tr>`).join('')}
- </tbody></table></div>
- <details class="help" style="margin-top:16px"><summary>How these odds work</summary><ul>
- <li>Each remaining game uses this week's projection when it's already scheduled (quarterfinals), and the same ratings and formula at a neutral site for later rounds. Chances multiply through the bracket exactly; nothing is simulated.</li>
- <li>The bracket is fixed by seed: the 1 seed's side meets the 4 seed's side in one semifinal, the 2 and 3 seeds' sides in the other.</li>
- <li>These are model chances, not betting odds, and they don't include injuries or opt-outs the model can't see.</li></ul></details>`;}
+ // Your picks: winner of a matchup, kept in the address so a bracket can be shared ("#Georgia>BYU,Texas>Wake Forest")
+ let picks={};
+ const readHash=()=>{picks={};const h=decodeURIComponent(location.hash.slice(1));
+  for(const x of h.split(',')){const [w,l]=x.split('>');if(w&&l&&seedOf(w)&&seedOf(l))picks[BK0.pk(w,l)]=w;}};
+ const writeHash=()=>{const v=Object.entries(picks).map(([k,w])=>`${w}>${k.split('|').find(t=>t!==w)}`).join(',');
+  history.replaceState(null,'',v?'#'+encodeURIComponent(v).replace(/%2C/g,',').replace(/%3E/g,'>'):location.pathname);};
+ const odds=()=>{let B=bracketOdds(picks);
+  // a pick for a game that can no longer happen (an earlier pick knocked a team out) is dropped
+  const stale=Object.keys(picks).filter(k=>!B.occurs.has(k)||k in B.played);
+  if(stale.length){stale.forEach(k=>delete picks[k]);B=bracketOdds(picks);writeHash();}
+  return B;};
+ const delta=(now,was)=>{const d=Math.round((now-was)*100);return Math.abs(d)<1?'':`<span class="dl ${d>0?'up':'down'}">${d>0?'+':'−'}${Math.abs(d)}</span>`;};
+ function draw(){
+  const BK=odds(),n=Object.keys(picks).length;
+  // a matchup box: known teams with their chance to win it (tap to pick); for later rounds the likeliest entrants
+  const box=(dist,label,a,b)=>{
+   const g=a&&b?gameOf(a,b):null,done=g&&g.completed&&g.hp!=null,k=a&&b?BK.pk(a,b):null,mine=k&&picks[k];
+   const t=(team,p,extra)=>{const can=a&&b&&!done;const cls=done?(p>0.5?' win':' out'):mine?(mine===team?' win mine':' out'):'';
+    const inner=`<span class="sd">${seedOf(team)||''}</span>${badge(team)}<span class="nm">${esc(team)}</span><span class="p">${extra??pp(p)}</span>`;
+    return can?`<button type="button" class="bt pick${cls}" data-w="${esc(team)}" data-l="${esc(team===a?b:a)}" aria-pressed="${mine===team}" title="${mine===team?'Remove this pick':'Pick '+esc(team)+' to win'}">${inner}</button>`
+     :`<div class="bt${cls}">${inner}</div>`;};
+   let body;
+   if(a&&b){body=t(a,dist[a]||0,done?String(g.home===a?g.hp:g.ap):null)+t(b,dist[b]||0,done?String(g.home===b?g.hp:g.ap):null);}
+   else body=Object.entries(dist).sort((x,y)=>y[1]-x[1]).slice(0,4).map(([team,p])=>t(team,p)).join('');
+   const foot=(g?`${esc((g.bowl||'').replace('College Football Playoff ',''))}${g.start?' · '+esc(ctDay(g.start)):''}`:label)+(mine?' · <b>your pick</b>':'');
+   return `<div class="bm">${body}<div class="foot">${foot}</div></div>`;};
+  const one=d=>{const e=Object.entries(d).filter(x=>x[1]>0);return e.length===1?e[0][0]:null;};
+  const frBox=(hi,lo)=>box(BK.fr[hi],'First round',S[hi],S[lo]);
+  const qfBox=(top,fr)=>{const b=one(BK.fr[fr]);return b?box(BK.qf[top],'Quarterfinal',S[top],b):box(BK.qf[top],'Quarterfinal');};
+  const sfBox=(x,y,d)=>{const a=one(BK.qf[x]),b=one(BK.qf[y]);return a&&b?box(d,'Semifinal',a,b):box(d,'Semifinal · likeliest teams');};
+  const fa=one(BK.sf.a),fb=one(BK.sf.b),champ=one(BK.fin);
+  const fBox=fa&&fb?box(BK.fin,'National championship',fa,fb):box(BK.fin,'Title chances');
+  const R0=Object.fromEntries(BK0.rows.map(r=>[r.team,r]));
+  const top=BK.finals.slice(0,4);
+  out.innerHTML=`
+  <div class="pbar">${n?`<span><b>${n} pick${n>1?'s':''}</b> · the odds below assume your picks win</span><button class="btn" id="preset" type="button">Reset to model</button><button class="btn pri" id="pshare" type="button">Share bracket ›</button>`
+   :`<span>Tap any team in a game still to be played to pick it. Later rounds fill in as you go.</span>`}</div>
+  ${champ&&n?`<div class="champ" style="--c:${tcol(champ)}">${badge(champ,'lg')}<div><div class="ovl">Your champion</div><div class="cn">${esc(champ)}</div><div class="when">Before your picks, the model's title chance for ${esc(champ)} was ${pp(BK0.rows.find(r=>r.team===champ).title)}.</div></div></div>`:''}
+  <div class="brk" role="region" aria-label="Bracket">
+   <div class="rh">First round</div><div class="rh">Quarterfinals</div><div class="rh">Semifinals</div><div class="rh">${fa&&fb?'Final':'Champion'}</div>
+   <div class="rd">${frBox(8,9)}${frBox(5,12)}${frBox(7,10)}${frBox(6,11)}</div>
+   <div class="rd">${qfBox(1,8)}${qfBox(4,5)}${qfBox(2,7)}${qfBox(3,6)}</div>
+   <div class="rd">${sfBox(1,4,BK.sf.a)}${sfBox(2,3,BK.sf.b)}</div>
+   <div class="rd">${fBox}</div>
+  </div>
+  ${top.length>1?`<h2 class="mh">Likeliest title games</h2><div class="finals">${top.map(f=>{const w=f.pa>=0.5?f.a:f.b,pw=f.pa>=0.5?f.pa:1-f.pa;
+   return `<div class="panel fg"><div class="tm">${badge(f.a)} ${esc(f.a)} <span class="when">vs</span> ${badge(f.b)} ${esc(f.b)}</div><div class="fp"><b>${pp(f.p)}</b> chance this is the final</div><div class="when">${esc(w)} would be favored, ${pp(pw)}. <a class="lnk" href="matchup.html#${encodeURIComponent(f.a)}|${encodeURIComponent(f.b)}|0">Matchup ›</a></div></div>`;}).join('')}</div>`:''}
+  <h2 class="mh">Every team's path${n?' <span class="when">with your picks; change from the model in small type</span>':''}</h2>
+  <div class="tbl"><table class="odds"><thead><tr><th>Team</th><th>Seed</th><th>Reach the semifinals</th><th>Reach the final</th><th>Win the title</th></tr></thead><tbody>
+  ${BK.rows.map(r=>`<tr${r.title===0&&r.semi===0&&r.qf===0?' class="muted"':''}><td>${badge(r.team)} <a href="${tlink(r.team)}">${esc(r.team)}</a></td><td>${r.seed}</td>
+   ${['qf','semi','title'].map(k=>`<td><span class="num" style="font-size:17px;font-weight:600;display:inline-block;min-width:44px">${pp(r[k])}</span>${r[k]>0&&r[k]<1?`<span class="prob"><span style="width:${(r[k]*100).toFixed(1)}%"></span></span>`:''}${n?delta(r[k],R0[r.team][k]):''}</td>`).join('')}</tr>`).join('')}
+  </tbody></table></div>
+  <details class="help" style="margin-top:16px"><summary>How these odds work</summary><ul>
+  <li>Each remaining game uses this week's projection when it's already scheduled (quarterfinals), and the same ratings and formula at a neutral site for later rounds. Chances multiply through the bracket exactly; nothing is simulated.</li>
+  <li>The bracket is fixed by seed: the 1 seed's side meets the 4 seed's side in one semifinal, the 2 and 3 seeds' sides in the other. The two halves only meet in the final, so the chance of a title game is the chance of each team winning its half.</li>
+  <li>Your picks are for exploring: they're treated as certain and change nothing in the model. They live in the page's address, so you can bookmark or share a bracket.</li>
+  <li>These are model chances, not betting odds, and they don't include injuries or opt-outs the model can't see.</li></ul></details>`;
+  out.querySelectorAll('.bt.pick').forEach(b=>b.onclick=()=>{const k=BK0.pk(b.dataset.w,b.dataset.l);if(picks[k]===b.dataset.w)delete picks[k];else picks[k]=b.dataset.w;writeHash();draw();});
+  const r=document.getElementById('preset');if(r)r.onclick=()=>{picks={};writeHash();draw();};
+  const s=document.getElementById('pshare');if(s)s.onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(location.href);b.textContent='Link copied';}catch(x){b.textContent='Copy the address bar';}setTimeout(()=>{b.textContent='Share bracket ›';},1800);};
+ }
+ readHash();draw();
+ window.addEventListener('hashchange',()=>{readHash();draw();});
+}
 """

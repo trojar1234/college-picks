@@ -689,6 +689,243 @@ def live(store, season, margin_sd=None, total_sd=None):
     return out
 
 
+def _policy_label(v):
+    """'6|spread 7.0|total 7.0|window 30|ev 0.02' -> 'v6'"""
+    v = str(v or "")
+    return "v" + v.split("|")[0] if v and v.split("|")[0].isdigit() else (v or "earlier")
+
+
+def issued(store, decisions, season):
+    """Every bet ever issued this season, not only the ones the current policy kept (from an outside audit,
+    Dec 21, 2026). Sources: the frozen store (each game's final-policy bet, plus bets archived when a newer
+    policy took over, kept since Dec 21) and the append-only decision log (from Oct 23, 2026). Shown three
+    ways: the current-policy record (the published one), every issued bet once per game and market (earliest),
+    and every issued bet once per policy. Entries made before policies were recorded are listed apart."""
+    from cfb_predict import _ats, _ou
+    recs, legacy = [], []
+    games = {}
+    for k, p in store.items():
+        if not p.get("start") or season_of(p["start"]) != season:
+            continue
+        games[str(k)] = p
+        fks = [(kind, p.get(f"first_{kind}_flag")) for kind in ("spread", "total")]
+        fks += [(h.get("market"), h) for h in p.get("issued") or []]
+        for kind, f in fks:
+            if not f or f.get("line") is None:
+                continue
+            rec = dict(game_id=str(k), market=kind, side=f.get("side"), line=float(f["line"]), ts=f.get("ts"),
+                       policy=f.get("version"), src="store",
+                       current=bool(f.get("version")) and f.get("version") == p.get("version") and f is p.get(f"first_{kind}_flag"))
+            (recs if f.get("version") else legacy).append(rec)
+    if decisions is not None and len(decisions):
+        d = decisions[decisions.status == "bet"]
+        for _, x in d.iterrows():
+            gid = str(x.game_id)
+            if gid in games and pd.notna(x.line):
+                recs.append(dict(game_id=gid, market=x.market, side=x.side, line=float(x.line), ts=x.ts, policy=x.policy,
+                                 src="log", current=False))
+
+    def grade(r):
+        p = games.get(r["game_id"]) or {}
+        x = p.get("result")
+        if not x:
+            return None
+        if r["market"] == "spread":
+            return _ats(x["home_pts"] - x["away_pts"], r["side"], r["line"])
+        return _ou(x["home_pts"] + x["away_pts"], r["side"], r["line"])
+
+    def summ(rows):
+        res = pd.Series([r["res"] for r in rows if r["res"]], dtype=str)
+        return dict(**_rec(res), units=round(_units(res), 2), pending=sum(1 for r in rows if not r["res"]))
+
+    for r in recs + legacy:
+        r["res"] = grade(r)
+    recs.sort(key=lambda r: (r["ts"] or "", r["src"] != "store"))
+    per_policy, seen = [], set()
+    for r in recs:  # one per game, market and policy; the store's copy wins a tie (it carries the current flag)
+        k = (r["game_id"], r["market"], r["policy"])
+        if k in seen:
+            if r["current"]:
+                next(q for q in per_policy if (q["game_id"], q["market"], q["policy"]) == k)["current"] = True
+            continue
+        seen.add(k)
+        per_policy.append(dict(r))
+    earliest, seen = [], set()
+    for r in per_policy:
+        k = (r["game_id"], r["market"])
+        r["earliest"] = k not in seen
+        if r["earliest"]:
+            seen.add(k)
+            earliest.append(r)
+    current = [r for r in per_policy if r["current"]]
+    rows = []
+    for r in per_policy:
+        p = games[r["game_id"]]
+        if r["market"] == "spread":
+            team, ln = (p["home"], r["line"]) if r["side"] == "home" else (p["away"], -r["line"])
+            pick = f"{team} {'+' if ln > 0 else '−' if ln < 0 else ''}{abs(ln):g}" if ln else f"{team} pick'em"
+        else:
+            pick = f"{'Over' if r['side'] == 'over' else 'Under'} {r['line']:g}"
+        x = p.get("result") or {}
+        rows.append(dict(game_id=r["game_id"], game=f"{p['away']} @ {p['home']}", start=p["start"], market=r["market"], pick=pick,
+                         ts=r["ts"], policy=_policy_label(r["policy"]), res=r["res"], current=r["current"],
+                         earliest=r["earliest"], final=f"{x['away_pts']:g}–{x['home_pts']:g}" if x else None))
+    pol = {}
+    for r in per_policy:
+        pol.setdefault(_policy_label(r["policy"]), []).append(r)
+    ts_log = decisions.ts.min() if decisions is not None and len(decisions) else None
+    ts_store = min((r["ts"] for r in recs if r["src"] == "store" and r["ts"]), default=None)
+    return dict(
+        views=[dict(key="current", label="Current policy", note="the season record above: bets made by the policy that made each game's final forecast", n=len(current), **summ(current)),
+               dict(key="earliest", label="Every bet issued, first per game and market", note="the first bet ever issued on each game and market, whatever policy made it", n=len(earliest), **summ(earliest)),
+               dict(key="policy", label="Every bet issued, once per policy", note="a game and market bet again by a newer policy counts again", n=len(per_policy), **summ(per_policy))],
+        by_policy=[dict(policy=k, n=len(v), **summ(v)) for k, v in sorted(pol.items())],
+        legacy=dict(n=len(legacy), ts=min((r["ts"] for r in legacy if r["ts"]), default=None), **summ(legacy)) if legacy else None,
+        coverage=dict(store=ts_store, log=ts_log),
+        rows=sorted(rows, key=lambda r: (r["start"], r["game"], r["market"], r["ts"] or "")),
+    )
+
+
+def _eff_fit(season):
+    """How final margins follow the play-by-play: margin ~ a + b * (home offense EPA - away offense EPA), fit on
+    the two seasons before `season` (CollegeFootballData's per-game advanced stats). Returns (a, b) or None."""
+    import json
+    import cfb_config as C
+    xs, ys = [], []
+    for yr in (season - 2, season - 1):
+        try:
+            adv = json.loads((C.RAW / f"adv_{yr}.json").read_text())
+            games = json.loads((C.RAW / f"games_{yr}.json").read_text())
+        except Exception:
+            continue
+        A = {(a.get("gameId"), a.get("team")): a for a in adv}
+        for g in games:
+            if not g.get("completed") or g.get("homePoints") is None:
+                continue
+            h, w = A.get((g["id"], g.get("homeTeam"))), A.get((g["id"], g.get("awayTeam")))
+            try:
+                xs.append(h["offense"]["totalPPA"] - w["offense"]["totalPPA"])
+                ys.append(g["homePoints"] - g["awayPoints"])
+            except Exception:
+                continue
+    if len(xs) < 300:
+        return None
+    b, a = np.polyfit(xs, ys, 1)
+    return float(a), float(b)
+
+
+def report_card(store, season, top=5):
+    """The weekly report card: for each finished week, the model's miss next to the market's on the same games,
+    the biggest misses with what the data says about them, and the best calls. Causes are evidence, not proof:
+      - the play-by-play: each offense's expected points added (CollegeFootballData), turned into the margin
+        the plays were worth (fit on the two previous seasons). If the plays sided with the model and the
+        scoreboard didn't, turnovers, special teams or short fields decided it; if the plays sided with the
+        result, the model misjudged the teams.
+      - garbage time: points scored on drives after the game was decided (play-by-play, when downloaded).
+      - what was known before kickoff: a QB-change alert, wind or rain, an FCS opponent, a bowl game.
+      - the market: whether the last line before kickoff missed by as much."""
+    import json
+    import cfb_config as C
+    rows = [p for p in store.values() if p.get("result") and p.get("start") and season_of(p["start"]) == season
+            and p.get("model_spread") is not None]
+    if not rows:
+        return []
+    try:
+        adv = json.loads((C.RAW / f"adv_{season}.json").read_text())
+        A = {(a.get("gameId"), a.get("team")): a for a in adv}
+    except Exception:
+        A = {}
+    fit = _eff_fit(season)
+    ng = {}
+    for f in sorted(C.RAW.glob(f"pbp_{season}_*.csv")):
+        try:
+            t = pd.read_csv(f)
+        except Exception:
+            continue
+        for r in t.itertuples():
+            ng[(int(r.game_id), r.off)] = float(r.ng_pts)
+
+    def item(p):
+        x = p["result"]
+        hp, ap = x["home_pts"], x["away_pts"]
+        act, proj = hp - ap, -p["model_spread"]
+        gid = int(p["game_id"])
+        fav = lambda m: (p["home"] if m > 0 else p["away"], abs(m))
+        why = []
+        h, w = A.get((gid, p["home"])), A.get((gid, p["away"]))
+        eff = None
+        try:
+            if fit and h and w:
+                eff = fit[0] + fit[1] * (h["offense"]["totalPPA"] - w["offense"]["totalPPA"])
+        except Exception:
+            eff = None
+        if eff is not None:
+            et, em = fav(eff)
+            if abs(act - eff) >= 8 and abs(proj - eff) < abs(act - eff):
+                why.append(dict(k="luck", t=f"Partly luck: the plays were worth about {et} by {em:.0f}, closer to the model "
+                                           "than the final; turnovers, special teams or short fields swung the score"))
+            elif abs(proj - eff) >= 8:
+                why.append(dict(k="teams", t=f"Not luck: the plays were worth about {et} by {em:.0f}, so the model misread the teams"))
+        if (gid, p["home"]) in ng and (gid, p["away"]) in ng:
+            gm = act - (ng[(gid, p["home"])] - ng[(gid, p["away"])])
+            if abs(gm) >= 10:
+                gt, gv = fav(gm)
+                why.append(dict(k="garbage", t=f"About {gv:.0f} points of the margin for {gt} came after the game was decided"))
+        lc = p.get("low_conf") or []
+        if "QB change" in lc:
+            why.append(dict(k="qb", t="A quarterback change was flagged before kickoff"))
+        if "FCS opponent" in lc or "FCS" in (p.get("home_tier"), p.get("away_tier")):
+            why.append(dict(k="fcs", t="FCS opponent (less data)"))
+        wx = p.get("weather") or {}
+        if not wx.get("dome") and ((wx.get("wind") or 0) >= 15 or (wx.get("precip") or 0) >= 0.1):
+            why.append(dict(k="weather", t=f"Weather: wind {wx.get('wind', 0):.0f} mph" + (", rain" if (wx.get("precip") or 0) >= 0.1 else "")))
+        if (p.get("wk") or 0) > 20:
+            why.append(dict(k="bowl", t="Bowl game: opt-outs and motivation aren't in the model"))
+        me = x.get("mkt_err_margin")
+        if me is not None:
+            cs = x.get("close_spread")
+            ln = f"last line {p['home'] if cs < 0 else p['away']} −{abs(cs):g}" if cs else "last line pick'em"
+            if abs(me) > abs(x["err_margin"]) + 2:
+                why.append(dict(k="market", t=f"The market missed by more ({abs(me):.0f} points; {ln})"))
+            elif abs(me) >= 0.75 * abs(x["err_margin"]):
+                why.append(dict(k="market", t=f"The market missed too ({ln})"))
+            else:
+                why.append(dict(k="market", t=f"The market was {abs(x['err_margin']) - abs(me):.0f} points closer"))
+        pt, pm = fav(proj)
+        return dict(game_id=gid, game=f"{p['away']} @ {p['home']}", start=p["start"], score=f"{ap:g}–{hp:g}",
+                    proj=f"{pt} by {pm:.0f}" if pm >= 0.5 else "a toss-up", miss=round(abs(x["err_margin"]), 1),
+                    mkt_miss=round(abs(me), 1) if me is not None else None,
+                    total_miss=round(abs(x["err_total"]), 1), why=why)
+
+    weeks = {}
+    for p in rows:
+        weeks.setdefault(int(p.get("wk") or 0), []).append(p)
+    out = []
+    for wk in sorted(weeks, reverse=True):
+        g = weeks[wk]
+        m = [p for p in g if p["result"].get("mkt_err_margin") is not None]
+        ats = [p["result"].get("ats_all") for p in g if p["result"].get("ats_all")]
+        items = sorted((item(p) for p in g), key=lambda i: -i["miss"])
+        best = sorted([i for i in items if i["mkt_miss"] is not None], key=lambda i: i["miss"] - i["mkt_miss"])[:3]
+        tot = sorted(g, key=lambda p: -abs(p["result"]["err_total"]))[:3]
+        out.append(dict(
+            wk=wk, n=len(g),
+            model_mae=round(float(np.mean([abs(p["result"]["err_margin"]) for p in g])), 2),
+            matched_n=len(m),
+            matched_model=round(float(np.mean([abs(p["result"]["err_margin"]) for p in m])), 2) if m else None,
+            matched_market=round(float(np.mean([abs(p["result"]["mkt_err_margin"]) for p in m])), 2) if m else None,
+            total_mae=round(float(np.mean([abs(p["result"]["err_total"]) for p in g])), 2),
+            ats_all=_rec(pd.Series(ats, dtype=str)),
+            misses=items[:top], best=[i for i in best if i["mkt_miss"] - i["miss"] >= 3],
+            total_misses=[dict(game=f"{p['away']} @ {p['home']}", score=f"{p['result']['away_pts']:g}–{p['result']['home_pts']:g}",
+                               proj=round(p["model_total"], 1), actual=p["result"]["home_pts"] + p["result"]["away_pts"],
+                               miss=round(p["result"]["err_total"], 1)) for p in tot],
+            why_counts={k: sum(1 for i in items if any(w["k"] == k for w in i["why"]) and i["miss"] >= 14)
+                        for k in ("luck", "teams", "garbage", "qb", "weather", "bowl")},
+            big=sum(1 for i in items if i["miss"] >= 14)))
+    return out
+
+
 def paired(r):
     """Model vs market on exactly the same games: the market's miss minus the model's miss on the final
     margin (positive = the model was closer), using the projection frozen at kickoff and the last line

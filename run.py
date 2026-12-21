@@ -362,7 +362,9 @@ def main(mode):
     rep = dict(
         backtest=bt_rep,
         live=dict(report.live(store, season, state.get("margin_sd"), state.get("total_sd")), value_decay=report.value_decay(store, hist, season),
-                  flag_clv=report.flag_clv(store, pd.read_csv(DECISIONS) if DECISIONS.exists() else None, season)),
+                  flag_clv=report.flag_clv(store, pd.read_csv(DECISIONS) if DECISIONS.exists() else None, season),
+                  card=report.report_card(store, season),
+                  issued=report.issued(store, pd.read_csv(DECISIONS, dtype={"game_id": str}) if DECISIONS.exists() else None, season)),
         state={k: state[k] for k in ("lam", "rho", "sim_sd", "margin_sd", "total_sd", "updated", "tuned_at")},
         monitor=report.monitor(wf, season, state),
         tune=state["tune_results"],

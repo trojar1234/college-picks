@@ -93,15 +93,20 @@ def model_export(final, state):
                 tiers={t: final["tiers"][t] for t in teams})
 
 
-def schedule_export(games):
-    """This season's games (FBS involved), compact, for team pages and records."""
+def schedule_export(games, store=None):
+    """This season's games (FBS involved), compact, for team pages and records:
+    [week, kickoff, home, away, neutral, home pts, away pts, completed, frozen model spread (home view) or None].
+    The model spread is the forecast saved before kickoff, so a team page can say how a result compared."""
     if games is None or not len(games):
         return []
+    store = store or {}
     out = []
     for r in games.sort_values("start").itertuples():
+        ms = (store.get(str(r.game_id)) or {}).get("model_spread") if bool(r.completed) else None
         out.append([int(r.wk), r.start.isoformat(), r.home, r.away, bool(r.neutral),
                     None if r.home_pts != r.home_pts else int(r.home_pts),
-                    None if r.away_pts != r.away_pts else int(r.away_pts), bool(r.completed)])
+                    None if r.away_pts != r.away_pts else int(r.away_pts), bool(r.completed),
+                    None if ms is None else round(float(ms), 1)])
     return out
 
 
@@ -230,7 +235,7 @@ def build(season, wk, slate, store, rep, final, now, unmatched, state=None, prev
         t["conf"] = confs.get(t["team"], "")
     payload = _clean(dict(
         generated=now.isoformat(), lines_updated=lines_ts, season=season, week=wk, games=games, report=rep,
-        teams=teams, unmatched=unmatched, schedule=schedule_export(season_games),
+        teams=teams, unmatched=unmatched, schedule=schedule_export(season_games, store),
         rating_hist=rating_hist or {}, health=health or {}, meta=team_meta or {}, playoff=playoff_export(season),
         thresholds=dict(spread=C.SPREAD_EDGE, total=C.TOTAL_EDGE),
     ))
@@ -287,7 +292,7 @@ INDEX_BODY = NAV("lines", "Lines & flags") + r"""
 
 REPORT_BODY = NAV("r", "Results") + r"""
 <script src="history.js?v=__VER__"></script>
-<nav class="secnav" aria-label="Sections"><a href="#glance">Summary</a><a href="#s-live">This season</a><a href="#s-backtest">Backtest</a><a href="#s-edges">Edges &amp; cautions</a><a href="#s-prob">Probabilities</a><a href="#s-tested">Model tests</a><a href="#s-recent">Every game</a><a href="#s-health">Data health</a></nav>
+<nav class="secnav" aria-label="Sections"><a href="#glance">Summary</a><a href="#s-live">This season</a><a href="#s-card">Report card</a><a href="#s-issued">Every bet</a><a href="#s-backtest">Backtest</a><a href="#s-edges">Edges &amp; cautions</a><a href="#s-prob">Probabilities</a><a href="#s-tested">Model tests</a><a href="#s-recent">Every game</a><a href="#s-health">Data health</a></nav>
 <div class="summary" id="glance"></div>
 <div id="recon"></div>
 
@@ -299,6 +304,14 @@ REPORT_BODY = NAV("r", "Results") + r"""
 <div class="cards" id="live" style="margin-top:12px"></div>
 <div id="livemore"></div>
 <div class="tbl" style="margin-top:10px"><table><thead><tr><th>Week</th><th>Bets</th><th>Units</th><th>ATS, all games</th><th>O/U, all games</th><th class="hide-sm">Margin miss <span class="when">model / market, same games</span></th></tr></thead><tbody id="weekly"></tbody></table></div>
+
+<h3 class="mh" id="s-card">Weekly report card</h3>
+<p class="sub">Each week's biggest misses and what the data says about them: whether the plays themselves backed the result or the scoreboard ran away from them (turnovers, special teams, garbage time), what was known before kickoff, and whether the market missed too.</p>
+<div id="card"></div>
+
+<h3 class="mh" id="s-issued">Every bet issued</h3>
+<p class="sub">The record above counts the bets made by the policy that made each game's final forecast. When the model or its rules changed before kickoff, a bet made earlier could drop out of that record. This shows every bet ever issued, so nothing that was published goes missing.</p>
+<div id="issued"></div>
 
 <h2 id="s-backtest">Backtest <span class="method">Research · not a betting record</span></h2>
 <p class="sub">This is research, not a record of bets anyone placed or could have placed: it grades against CollegeFootballData's recorded opening and closing lines at −110, and those numbers weren't necessarily on offer at every book at that price. Walk-forward: each week is predicted using only data available before it, then graded against that week's lines. It approximates the live rules but can't replay everything (weather alerts, or the exact lines available on the day; QB changes are replayed from past box scores), and these same seasons were used to choose the 7-point rule, so treat it as an upper bound. "Miss" = average points off (lower is better).</p>
@@ -670,6 +683,33 @@ const rp=r=>!r||(r.w+r.l+r.p)===0?'<span class="muted">—</span>':`<span class=
 const wil=r=>{const n=r.w+r.l;if(!n)return null;const z=1.96,p=r.w/n,d=1+z*z/n,c=p+z*z/(2*n),h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));return [(c-h)/d,(c+h)/d];};
 const ci=r=>{const w=r&&wil(r);if(!w)return '';const cls=w[0]>0.524?'up':w[1]<0.524?'down':'warnc';return `<span class="ci ${cls}">range ${Math.round(w[0]*100)}–${Math.round(w[1]*100)}%</span>`;};
 const rpc=r=>!r||(r.w+r.l+r.p)===0?'<span class="muted">—</span>':`<span class="nw">${r.w}–${r.l}</span><span class="when">${pct(r.pct)}${r.p?` · ${r.p.toLocaleString()} push${r.p>1?'es':''}`:''}</span>`+((r.w+r.l)?ci(r):'');
+// Weekly report card
+(()=>{const C=L.card,el=document.getElementById('card');if(!el)return;if(!C||!C.length){el.innerHTML='<p class="sub">Fills in after the first graded week.</p>';return;}
+ let cur=C[0].wk;
+ const lab={luck:'partly luck',teams:'not luck',garbage:'garbage time',qb:'QB change',weather:'weather',bowl:'bowl game'};
+ const draw=()=>{const w=C.find(x=>x.wk===cur);const wc=Object.entries(w.why_counts||{}).filter(x=>x[1]).map(([k,v])=>`${v} ${lab[k]}`).join(', ');
+  el.innerHTML=`<div class="bar" style="margin:0 0 10px">${C.map(x=>`<button type="button" class="chip${x.wk===cur?' on':''}" data-wk="${x.wk}">${esc(wkName(x.wk))}</button>`).join('')}</div>
+  <div class="summary"><p style="margin:0"><b>${esc(wkName(w.wk))}: ${w.n} graded game${w.n>1?'s':''}.</b> Average miss ${f1(w.model_mae)} points${w.matched_n?` (the last line missed by ${f1(w.matched_market)} on the same ${w.matched_n}; the model by ${f1(w.matched_model)})`:''}; on totals, ${f1(w.total_mae)}. The model's side against the last line: ${rp(w.ats_all)}.${w.big?` ${w.big} miss${w.big>1?'es':''} of 14+ points${wc?`: ${wc}`:''}.`:''}</p></div>
+  <h4 class="mh">Biggest misses</h4>
+  <div class="cardl">${w.misses.map(i=>`<div class="ci2"><div class="hd"><b>${esc(i.game)}</b> <span class="nw">${esc(i.score)}</span><span class="mi">missed by <b>${f1(i.miss)}</b>${i.mkt_miss!=null?` <span class="when">market ${f1(i.mkt_miss)}</span>`:''}</span></div>
+   <div class="when">The model had ${esc(i.proj)}.</div>${i.why.length?`<ul>${i.why.map(x=>`<li>${esc(x.t)}</li>`).join('')}</ul>`:''}</div>`).join('')}</div>
+  ${w.best.length?`<h4 class="mh">Best calls <span class="when">beat the last line by 3+ points</span></h4><div class="cardl">${w.best.map(i=>`<div class="ci2"><div class="hd"><b>${esc(i.game)}</b> <span class="nw">${esc(i.score)}</span><span class="mi">missed by <b>${f1(i.miss)}</b> <span class="when">market ${f1(i.mkt_miss)}</span></span></div><div class="when">The model had ${esc(i.proj)}.</div></div>`).join('')}</div>`:''}
+  <p class="sub">Biggest total misses: ${w.total_misses.map(t=>`${esc(t.game)} ${esc(t.score)} (projected ${f1(t.proj)}, actual ${t.actual})`).join(' · ')}.</p>`;
+  el.querySelectorAll('[data-wk]').forEach(b=>b.onclick=()=>{cur=+b.dataset.wk;draw();});};
+ draw();})();
+// Every bet issued (the ledger): current-policy record vs every bet ever published
+(()=>{const I=L.issued,el=document.getElementById('issued');if(!el)return;if(!I||!I.views){el.innerHTML='<p class="sub">Available after the next update.</p>';return;}
+ const u=x=>x==null?'—':(x>0?'+':x<0?'−':'')+Math.abs(x).toFixed(2);const day=t=>t?new Date(t).toLocaleDateString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric'}):'—';
+ const cov=I.coverage||{};
+ el.innerHTML=`<div class="tbl"><table><thead><tr><th>View</th><th>Bets</th><th>Record</th><th>Units <span class="when">at −110</span></th></tr></thead><tbody>
+  ${I.views.map(v=>`<tr${v.key==='current'?' style="font-weight:600"':''}><td>${esc(v.label)}<span class="when" style="display:block;font-weight:400">${esc(v.note)}</span></td><td>${v.n}${v.pending?` <span class="when">${v.pending} pending</span>`:''}</td><td>${rp(v)}</td><td class="${v.units>0?'up':v.units<0?'down':''}">${u(v.units)}</td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="sub">By policy: ${I.by_policy.map(b=>`<b>${esc(b.policy)}</b> ${b.n} bets, ${b.w}–${b.l}${b.p?`–${b.p}`:''}, ${u(b.units)} units`).join(' · ')}. Bets are kept in the forecast record from ${day(cov.store)} and in the <a class="lnk" href="decisions.csv">decision log</a> from ${day(cov.log)}; a bet replaced by a newer policy before ${day(cov.log)} can't be recovered, and bets replaced from Dec 21, 2026 on are archived with their game.${I.legacy?` Not counted anywhere above: ${I.legacy.n} bets from the first run (${day(I.legacy.ts)}), made before policies were recorded and before the 7-point rule was settled (${I.legacy.w}–${I.legacy.l}${I.legacy.p?`–${I.legacy.p}`:''}, ${u(I.legacy.units)} units).`:''}</p>
+  <details class="help"><summary>All ${I.rows.length} issued bets</summary><div class="tbl"><table><thead><tr><th>Game</th><th>Pick</th><th>Issued</th><th>Policy</th><th>Final</th><th>Result</th><th class="hide-sm">In the record above</th></tr></thead><tbody>
+  ${I.rows.map(r=>`<tr${r.current?'':' style="background:var(--soft)"'}><td>${esc(r.game)}<span class="when" style="display:block">${day(r.start)}</span></td><td class="nw"><b>${esc(r.pick)}</b></td><td class="nw">${day(r.ts)}</td><td>${esc(r.policy)}</td><td class="nw">${r.final||'—'}</td><td>${resPill(r.res)}</td><td class="hide-sm">${r.current?'Yes':'<span class="when">No: a newer policy made the final forecast</span>'}</td></tr>`).join('')}
+  </tbody></table></div></details>`;
+ const ev=I.views.find(v=>v.key==='policy'),cu=I.views.find(v=>v.key==='current');
+ if(ev&&cu&&ev.n!==cu.n)document.getElementById('recon').insertAdjacentHTML('afterend',`<p class="sub" style="margin-top:6px">The season record counts ${cu.n} bets. Counting every bet ever issued, including ${ev.n-cu.n} that a newer policy replaced before kickoff: <b>${ev.n} bets, ${ev.w}–${ev.l}${ev.p?`–${ev.p}`:''}, ${u(ev.units)} units</b>. <a class="lnk" href="#s-issued">See every bet ›</a></p>`);})();
 const rtxt=r=>`${r.w}–${r.l}${r.p?'–'+r.p:''}`;
 const card=(l,v)=>`<div class="card"><div class="l">${l}</div><div class="v">${v}</div></div>`;
 document.getElementById('live').innerHTML=L.graded?[
@@ -914,6 +954,7 @@ const st=R.state||{};// Charts and weekly table from the graded games
 // What the model is, and what changed when
 document.getElementById('changelog').innerHTML=`<ul>
  <li><b>Current model (v${(D.health||{}).model_version||5})</b>: opponent-adjusted team ratings (points, efficiency, pace) with preseason priors from returning production, QB quality and transfers; a points conversion; probabilities from a normal curve sized by past out-of-sample misses, with spread pushes from how often games really end on each margin (3, 7, 10...); a score simulation for likely scores. Sportsbook lines are never inputs.</li>
+ <li><b>Dec 21, 2026 (later)</b>: the Results page shows every bet ever issued next to the current-policy record (three bets a newer policy replaced before kickoff had dropped out of view; they're kept from now on); Model 2.0 is graded against the line when it first forecast each game, not the opener that came out a day earlier (48–37–3 on spreads instead of 55–34–1); a weekly report card of the biggest misses and what the data says about them; pick-your-own playoff bracket; "What changed?" on team pages; each Model 2.0 part shown per game.</li>
  <li><b>Dec 21, 2026</b>: a new site. Games board by day with projected scores, win chances and a Simple / Advanced / Market view; a page for every team (rating through the season, schedule with win chances, next game, playoff chances, strengths); a redesigned Matchup page (swap now also flips the venue and the what-if; impossible negative scores are hidden); playoff bracket odds worked out exactly from the current ratings; search, a watchlist kept on your device, and "Who moved?" for each game (model and market, first reading vs latest). Each game's forecast is now saved at its first update inside 72, 24 and 6 hours and the last hour before kickoff, and every change in the projection or line is kept, so movement can be shown honestly. Same day, two fixes from an outside audit: the best-book chooser had been ranking books with the wrong key-number weights (13 expected values changed, 5 picked a different book; no bet changed because bets are suspended), and the backtest's weekly refit now uses kickoff dates, so two misdated 2021 games can no longer leak in (effect about 0.01 points).</li>
  <li><b>Oct 28, 2026</b>: each market's quote is checked on its own (a fresh total can no longer make an old spread look current); one probability function for every cover, push, best-book and expected-value number, with key-number push chances; fixed a slip that let a likely push inflate the published cover chance by up to about 2 points (it never changed a bet); every probability comes from one whole-number distribution per market, checked to fit together at every line; the backtest refits the points conversion every week, as the live model does; decision-log entries get an id and the policy that made them; model-vs-market table and a shadow totals challenger on this page; "Model lean" instead of "Pick". Projections and bet rules unchanged.</li>
  <li><b>Bet rules</b>: a 7+ point gap with the line on the spread or total, no blocking caution (fresh QB change, manual adjustment, FCS team, early season, wind/rain, or a 10+ point gap), taken within about a day of the first quote and not after the line moved away, with an expected value of at least 2% at the best book. Bets keep the line they were first flagged at.</li>
